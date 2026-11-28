@@ -4,7 +4,7 @@ SpatialWavePredict is a MATLAB toolbox for fitting epidemic curves and generatin
 
 The toolbox ranks fitted models by the corrected Akaike information criterion (AICc), generates individual and ensemble forecasts, and scores them against a flat baseline. It also reports practical parameter identifiability and estimates the effective reproduction number from the fitted incidence curve.
 
-[Quick start](#quick-start) · [Use your own data](#use-your-own-data) · [Model and settings](#model-and-settings) · [Evaluate forecasts](#evaluate-forecasts-across-dates) · [Parameter identifiability](#parameter-identifiability) · [Reproduction number](#effective-reproduction-number) · [Output files](#output-files) · [Citation](#citation)
+[Quick start](#quick-start) · [Use your own data](#use-your-own-data) · [Model and settings](#model-and-settings) · [Evaluate forecasts](#evaluate-forecasts-across-dates) · [Parameter identifiability](#parameter-identifiability) · [Reproduction number](#effective-reproduction-number) · [Output files](#output-files) · [Python version](#python-version) · [Citation](#citation)
 
 ## Quick start
 
@@ -251,6 +251,19 @@ make_readme_figures(52, '05-11-2020', 30, 1, fullfile('output','figures'));
 | Forecast scoring stops or an origin is skipped | Check that the later file has observations through the last target date, and compare its start date, sampling interval and columns with the calibration file. For rolling runs inspect `R.notes`. |
 
 For a reproducible analysis, retain the Git commit (`git rev-parse HEAD`), MATLAB and toolbox versions (`ver`), active option files, exact input snapshots, and the final ranking with its rank files. The fit and forecast drivers apply `rngSeed` internally (default `1`). To use a caller-controlled random stream, set `U.rngSeed = [];` in the advanced settings. Include the command, settings and complete error text when opening a [GitHub issue][issues].
+
+## Python version
+
+The folder [`python`](python) holds a Python port of the toolbox (NumPy, SciPy and Matplotlib; no MATLAB needed). The functions keep their MATLAB names and argument order, and the output files keep their names and layouts:
+
+```python
+import spatialwavepredict as sw
+
+sw.Run_SW_subepidemicFramework(52, '05-11-2020')
+scores = sw.plotForecast_SW_subepidemicFramework(52, '05-11-2020', 30, 1)[3]
+```
+
+Install it from the repository root with `pip install -e python`. For the quick start, the port reproduces the two data checks above (23,802.14 and 2,956.69) and finds the four models of the [ranked-fits figure](docs/images/rankings.png) with the same onset thresholds and AICc. Its search also finds a lower-AICc fit of one candidate (six sub-epidemics, power-law decline, onset threshold 73.04; AICc 1328.17), which it ranks first. Bootstrap intervals and forecast scores differ from MATLAB's as two random seeds do. The [Python README](python/README.md) lists the differences and how the port was tested.
 
 ## Citation
 

@@ -1,0 +1,218 @@
+# SpatialWavePredict for Python
+
+A Python port of the SpatialWavePredict MATLAB toolbox: fit an incidence series as a wave of overlapping sub-epidemics, rank the fitted models by AICc, forecast with the top-ranked models and their ensembles, score the forecasts against a flat baseline, and report parameter identifiability and the effective reproduction number.
+
+Functions keep their MATLAB names and argument order, and the output files keep their MATLAB names and layouts, so the [main README](../README.md) describes this port as well. This page covers what is specific to Python.
+
+[Quick start](#quick-start) · [MATLAB to Python](#matlab-to-python) · [Options and settings](#options-and-settings) · [Differences from MATLAB](#differences-from-matlab) · [Tests and validation](#tests-and-validation)
+
+## Installation
+
+Python 3.9 or later with NumPy (1.22 or later), SciPy and Matplotlib. No MATLAB toolbox is needed. The port was written and tested with Python 3.13, NumPy 2.5, SciPy 1.18 and Matplotlib 3.11; it has not been run on older versions.
+
+From the repository root:
+
+```bash
+pip install -e python
+```
+
+The editable install (`-e`) leaves the package in the repository, where it finds the example datasets in `spatialWave_subepidemicFramework code/input`. To use the package without installing it, run Python from the `python` folder.
+
+To check the installation before a full fit (about 3 seconds; the first fits a small example):
+
+```python
+import spatialwavepredict as sw
+
+sw.spatialWaveSelfCheck()       # simulator, scoring, diagnostics and one small fit
+sw.spatialWaveEnsembleCheck()   # ensemble weights, weighted quantiles and scores
+```
+
+## Quick start
+
+Forecast daily reported U.S. COVID-19 cases from May 11, 2020 (column 52 of the bundled file) and score the forecast against the next 30 days, as in the main README.
+
+```python
+import spatialwavepredict as sw
+
+area = 52
+origin = '05-11-2020'
+horizon = 30
+weightType = 1    # Akaike weights
+
+sw.Run_SW_subepidemicFramework(area, origin)
+sw.plotRankings_SW_subepidemicFramework(area, origin)
+sw.plotFit_SW_subepidemicFramework(area, origin)
+ranked, ensembles, baseline, scores, identified, quantiles = sw.plotForecast_SW_subepidemicFramework(
+    area, origin, horizon, weightType)
+```
+
+The fit searches one sub-epidemic and waves of six sub-epidemics over 81 onset thresholds and two decline families (163 candidates), then bootstraps the four best models 300 times each. On a two-core machine it took about 13 minutes serially and 7 minutes with `fit_settings={'useParallel': True}` (see [Options and settings](#options-and-settings)). The results go to `./output`, in the folder Python is run from.
+
+`scores` has one row per model and horizon, `[model, horizon, MAE, MSE, coverage of the 95% PI, WIS, WIS relative to the baseline]`; model 0 is the flat baseline, model k is ranked model k and model 100+k is Ensemble(k). To compare the models over the full 30 days:
+
+```python
+print(scores[scores[:, 1] == horizon])
+```
+
+The two checks of the main README, which depend on the data only:
+
+```python
+flat = quantiles[quantiles[:, 0] == 0][0, 3 + 11]    # median of the baseline forecast
+assert abs(flat - 23802.14) < 0.005                  # cases per day
+assert abs(baseline[0] - 2956.69) < 0.005            # MAE over May 12 to June 10
+```
+
+The other functions follow the main README:
+
+```python
+summary = sw.plotReproductionNumber_SW(area, origin, horizon)             # Rt of the ranked models
+R = sw.spatialWaveRollingForecast(['04-27-2020', '05-11-2020', '05-25-2020'], 30, 52, 1, 'quiet', True)
+sw.plot_SW_subepidemic(1, 0.3, 0.9, 1, 1000, 0.3, 4, 300, 1, 5, 150)      # one wave from given parameters
+sw.plot_SW_illustrate_profiles()
+```
+
+Figures are numbered as in MATLAB and are not shown by the functions. To see or keep them:
+
+```python
+import matplotlib.pyplot as plt
+
+plt.figure(100).savefig('rankings.png', dpi=150)
+plt.show()                                   # in an interactive session
+```
+
+<p align="center">
+  <img src="docs/images/rankings.png" alt="The four ranked models of the quick start fitted by the Python port: sub-epidemic components, their sum and the data" width="100%">
+</p>
+
+*The four ranked models of the quick start, fitted and drawn by the Python port (`plotRankings_SW_subepidemicFramework`, figure 100). Ranks 2, 3 and 4 are ranks 1, 2 and 3 of the [MATLAB figure](../docs/images/rankings.png), with the same onset thresholds and AICc. Rank 1 is a model the MATLAB figure does not show; see [Agreement with the MATLAB toolbox](#agreement-with-the-matlab-toolbox).*
+
+<p align="center">
+  <img src="docs/images/ensembles.png" alt="Forecasts of the four ranked models of the Python fit, 30 days ahead, with 95% prediction intervals and the later observations" width="100%">
+</p>
+
+*Forecasts of the four ranked models 30 days ahead (`plotForecast_SW_subepidemicFramework`, figure 11): median (red), 95% prediction interval (gray), calibration data (black circles) and later observations (red circles). Ranked model 1 has the lowest AICc and the worst forecast of the four: all six of its sub-epidemics are under way by May 11, and its forecast falls with them.*
+
+The other reference figures of the port are in [`docs/images`](docs/images): [relative likelihood](docs/images/relativelikelihood.png), [fit and residuals](docs/images/model_fit.png), [parameters](docs/images/parameters.png), [sub-epidemic projections](docs/images/forecasts.png), [ensemble forecasts](docs/images/ensemble_forecasts.png), [reproduction number](docs/images/reproductionnumber.png), [calibration performance](docs/images/performance_calibration.png), [ranked forecast performance](docs/images/performance_forecast.png) and [ensemble performance](docs/images/performance_ensemble.png). After a fit, `sw.make_readme_figures(52, '05-11-2020', 30, 1, 'output/figures')` exports them, and `python -m spatialwavepredict.make_readme_figures` fits the quick start if needed and writes them to `docs/images`.
+
+### Your own data
+
+Put the file in `./input` under the folder you run Python from, named as the main README describes, and pass options that match its name:
+
+```python
+opts = sw.options().replace(cumulative1=0, outbreakx=1, caddate1='03-15-2024', cadregion='Chile',
+                            caddisease='flu', datatype='cases', DT=7,
+                            datevecfirst1=[2023, 10, 1], datevecend1=[2024, 6, 30],
+                            smoothfactor1=1, calibrationperiod1=20, npatches_fixed=3)
+sw.Run_SW_subepidemicFramework(options=opts)
+sw.plotForecast_SW_subepidemicFramework(None, None, 4, 1, options=opts)
+```
+
+`input_dir=` and `output_dir=` change the two folders. Pass the same `options` (and `fit_settings`, if any) to the fit and to the functions that read it: they find the files by the names the options give.
+
+## MATLAB to Python
+
+| MATLAB | Python |
+|---|---|
+| `Run_SW_subepidemicFramework(52, '05-11-2020')` | `sw.Run_SW_subepidemicFramework(52, '05-11-2020')` |
+| `[~, ~, ~, scores] = plotForecast_SW_subepidemicFramework(52, '05-11-2020', 30, 1)` | `_, _, _, scores, _, _ = sw.plotForecast_SW_subepidemicFramework(52, '05-11-2020', 30, 1)` |
+| an empty argument `[]` | `None` |
+| edit `options.m` | `options=sw.options().replace(npatches_fixed=3, typedecline2=[1])` |
+| copy a file of `option_presets/` over `options.m` | `options=sw.options_fmd` |
+| edit `options_forecast.m`, `options_Rt_sw.m` | `options_forecast=sw.options_forecast().replace(...)`, `options_Rt=sw.options_Rt_sw().replace(mean_GI1=5.2, var_GI1=2.9)` |
+| edit `options_fit_settings_sw.m` | `fit_settings={'useParallel': True, 'KUB': 5e6}` |
+| `spatialWaveFitSettings()` | `sw.spatialWaveFitSettings()` |
+| global `method1`, `dist1`, `npatches_fixed`, `onset_fixed`, `smoothfactor1`, `calibrationperiod1` | fields of the options object; keyword arguments of the lower-level functions |
+| `rng(1)` | `sw.rng(1)` (the drivers set the seed themselves: setting `rngSeed`, default 1) |
+| `spatialWaveRollingForecast(dates, 30, 52, 1, 'quiet', true)` | the same call, or `quiet=True` |
+| `spatialWaveOutputTag(6, 7, 90)` | `sw.spatialWaveOutputTag(6, 7, 90)` |
+| `readtable(file)` | `names, values = sw.readtable(file)` |
+| `load(file)` | `sw.load_mat(file)`; `sw.load_rank_file(file)` for the file of a ranked model |
+| `runtests('tests')` | `python -m pytest` in the `python` folder |
+| error identifier `ME.identifier` | `exception.identifier` of `sw.SpatialWaveError` |
+| `warning('off', id)`, `lastwarn` | the `warnings` module with `sw.SpatialWaveWarning`; `sw.lastwarn()` |
+
+Every MATLAB function of the code directory is available under its MATLAB name (`simulateSpatialWave`, `fitSpatialWaveModel`, `spatialWaveObjective`, `fittingModifiedLogisticFunctionPatchABC`, `spatialWaveBootstrapRefits`, `finalizeSpatialWaveFits`, `AddPoissonError`, `getAICc`, `computeWIS`, `spatialWaveBaselineForecast`, `spatialWaveIdentifiability`, `spatialWaveRt`, ...), except `cleanup_leftover_files` (housekeeping for an older MATLAB working copy) and `xticklabel_rotate` (Matplotlib rotates tick labels itself). The `legacy` folder is not ported: nothing calls it. Outputs are returned as a tuple in the MATLAB order. Arguments that count things from 1 in MATLAB (the area column, ranks, the rows `epidemic_period`) count from 1 in Python too; arrays that hold indices (`fitInfo.freeIndex`, `fitInfo.atUpperBound`) are zero-based, as Python indexes arrays.
+
+## Options and settings
+
+`sw.options()` returns the quick-start settings of `options.m` as an object, and `sw.options_forecast()` and `sw.options_Rt_sw()` those of the other two files. The files of `option_presets/` are `sw.options_covid19`, `options_sw`, `options_tutorial`, `options_SARS`, `options_SARS2003Singapore`, `options_fmd`, `options_mpx`, `options_mpox`, `options_mpx2`, `options_yearly` and `options_forecast_sw`; as the presets README says, check their settings before use. `optionsx.m` (older layout, a data file that is no longer bundled) is not ported. The number of bootstrap realizations is the field `B`, as in `options.m`.
+
+`fit_settings` takes the settings of `options_fit_settings_sw.m` as a dict (bounds, log scales, optimizer options, start points, random seed, parallel use, weekday adjustment, interval adjustment, identifiability limits; `help(sw.spatialWaveFitSettings)` lists them). Unknown names are an error. Without `fit_settings` the port applies `sw.options_fit_settings_sw()`, which is the MATLAB file except for `useParallel`.
+
+**Parallel runs.** `fit_settings={'useParallel': True}` runs the local solves of each multi-start, and the bootstrap refits, on a pool of worker processes. The quick start gave the same ranking, parameters and bootstrap refits as the serial run. It is off by default (the MATLAB file switches it on) because on Windows and macOS a script that starts worker processes must protect its entry point:
+
+```python
+import spatialwavepredict as sw
+
+if __name__ == '__main__':
+    sw.Run_SW_subepidemicFramework(52, '05-11-2020', fit_settings={'useParallel': True})
+```
+
+## Outputs
+
+The files have the names and columns the main README lists (`ABC-original-*.mat`, `FinalFit-original-*.mat`, `modifiedLogisticPatch-original-*-rank-k.mat`, `ranked(k)-*.csv`, `Ensemble(k)-*.csv`, `quantile-*`, `doublingTimes-*`, `AICc-topRanked-*`, `parameters-topRanked-*`, `performance-*`, `identifiability-*`, `Rt-*`, `rolling-forecast-*`, `rolling-log-*`). CSV numbers have 15 significant digits. The MAT files are in MATLAB's version 5 format and hold the variables the plotting, forecast and Rt functions read (`RMSES`, `PS`, `Phatss`, `curves`, `data1`, `P0`, `fitResult`, `fitRunId`, `fitSettings`, `bootstrapDiagnostics`, ...), not the whole workspace MATLAB saves. A fit made in one language has not been tested with the plotting functions of the other.
+
+For example, the first three forecast days of ranked model 1 after the quick start:
+
+```python
+tag = sw.spatialWaveOutputTag(6, 7, 90)
+suffix = ('onsetfixed-0-typedecline-3-flag1-1-method-0-dist-0-horizon-30-'
+          'daily-coronavirus-cases-USA-area-52-05-11-2020.csv')
+names, trajectory = sw.readtable('output/ranked(1)-' + tag + suffix)
+print(names)                  # year, month, day, data, median, LB, UB
+print(trajectory[75:78])      # rows 76-78 of the MATLAB table
+```
+
+The drivers also return their results. `Run_SW_subepidemicFramework` returns a list with one entry per area (final ranking, parameter vectors, the search table with its diagnostics, bootstrap results, file names); `plotFit_SW_subepidemicFramework` the calibration scores; `plotRankings_SW_subepidemicFramework` the AICc and relative likelihoods; `plotForecast_SW_subepidemicFramework` the six outputs of the MATLAB function; `plotReproductionNumber_SW` the Rt summary; `spatialWaveRollingForecast` the struct `R` of MATLAB.
+
+## Differences from MATLAB
+
+- **Random numbers.** The seeded stream is a Mersenne Twister as in MATLAB, but NumPy turns it into start points, normal, Poisson and negative binomial variates differently. A seeded Python run repeats itself, not the MATLAB run with the same seed: bootstrap intervals and forecast scores differ between the languages as they do between two seeds.
+- **Optimizer.** MATLAB runs `fmincon` from each start point of a `MultiStart`; the port runs SciPy's SLSQP in the same unit coordinates, on the same scaled objective, with the same finite-difference step, from start points drawn the same way, and the same Nelder-Mead polish when the gradient at the solution is large. The surface of a wave model has several local minima, and the two programs can end in different ones. In the quick start the port found the four models of the MATLAB figure and one better minimum (see below).
+- **ODE solver.** MATLAB integrates all sub-epidemics together with `ode15s` and restarts at each threshold crossing. The sub-epidemics are coupled only through the time of that crossing, so the port integrates them one at a time with LSODA (`scipy.integrate.odeint`) at the same tolerances (1e-8 relative, 1e-10 absolute) and locates each crossing to that tolerance. Trajectories agree with an event-driven solve of the coupled system to about 5e-7 relative (`tests/test_model.py`).
+- **Generalized Richards model (`flag1 = 2`).** `(1 - C/K)^a` is complex for `C > K` and a fractional `a`. The port sets growth to zero there, so a saturated curve stays at `K`.
+- **Parallel use** is off by default, as explained above.
+- **Search results.** `fittingModifiedLogisticFunctionPatchABC` returns a seventh output, `search`, with what the MATLAB function leaves in its saved workspace (fit diagnostics of every candidate, relative likelihoods, bounds, the fitted series).
+- **`getData` and the forecast with a horizon of 0.** With `getperformance = 1` and `forecastingperiod = 0` the MATLAB function stops on an empty index; the port returns the calibration results and empty scores.
+- **`plot_SW_subepidemic`.** The MATLAB function has no case for the models 0 (generalized growth) and 5 (Gompertz) and prints a note when a value is missing. The port draws all six models and raises `SpatialWave:PlotInput` for a missing value.
+- **`make_readme_figures`.** It also saves the ensemble figure (500) as `ensemble_forecasts.png`. `ensembles.png` is figure 11 (the ranked forecasts), as in MATLAB.
+- **Messages.** Texts name the MATLAB files (`options.m`, `options_fit_settings_sw.m`) where the setting lives in MATLAB; in Python the same setting is a field of the options object or a key of `fit_settings`. The screen prints one line per fitted candidate.
+- **Data files of the rolling forecast.** A snapshot that is missing for a date is written to `input_dir` (default `./input`), never into the repository's MATLAB `input` folder.
+
+One behavior is the same in both languages and worth knowing: with `method1 = 2` (Pearson chi-squared) and `dist1 = 0` or `2`, nothing sets the noise scale of the bootstrap. MATLAB uses whatever an earlier run left in the global variable `factor1`; the port stops with `SpatialWave:ErrorGenerator`. `dist1 = 1` works.
+
+## Tests and validation
+
+```bash
+cd python
+python -m pytest -m "not slow"     # 313 tests, about 1 minute
+python -m pytest                   # 365 tests, about 8 minutes
+```
+
+The tests include ports of the MATLAB test folder: `spatialWaveSelfCheck` (45 checks, with the reference values the MATLAB file states), `spatialWaveEnsembleCheck` (38 checks), `test_candidate_count_isolation`, `test_selected_decline_family_wiring` and `spatialWaveFitDiagnostic`. The others were written for the port. They check each function against an independent calculation (closed-form growth curves, the negative binomial of `scipy.stats`, hand-computed AICc, WIS, weighted quantiles and rolling summaries, the moments of every error structure), the simulator against a line-by-line port of `simulateSpatialWave.m` that integrates the coupled system with events, the error identifiers, and whole runs with small settings: fit, final ranking and its guards, plots, forecasts with every weight code, ensembles, Rt, every estimation method and growth model, simultaneous onsets, the weekday adjustment, weekly and yearly data, several areas, repeatability with a seed, parallel against serial, and the rolling forecast with reuse of saved fits and interval adjustment.
+
+### Agreement with the MATLAB toolbox
+
+No MATLAB was available where the port was written. The comparison rests on the numbers the repository shows for the quick start.
+
+- **Data checks.** The two README values hold: the flat baseline is 23,802.14 cases per day and its MAE over the 30 days after May 11 is 2,956.69.
+- **Ranked models.** The four models of [`docs/images/rankings.png`](../docs/images/rankings.png) are in the Python search with the same number of active sub-epidemics, onset threshold and AICc, to every digit the figure prints:
+
+| MATLAB rank | Active sub-epidemics | C_thr | AICc (MATLAB figure) | AICc (Python) | Python rank |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 4 | 18397.1632 | 1343.27 | 1343.2692 | 2 |
+| 2 | 4 | 18397.1632 | 1345.32 | 1345.3186 | 3 |
+| 3 | 6 | 220.6997 | 1346.88 | 1346.8850 | 4 |
+| 4 | 6 | 220.6997 | 1353.92 | 1353.9230 | (5th in the search) |
+
+- **One more model.** For the candidate with six sub-epidemics, power-law decline and C_thr = 73.0406, the Python search found a minimum with AICc 1328.17, lower than any model of the MATLAB figure: r = 0.549945, p = 0.924328, K = 328085.9, q = 0.210031 (sum of squared errors 4.1138e7 against the 7-day moving average). It is ranked model 1 of the Python fit. One of the 22 local runs of that candidate ended there, so a search can miss it; whether the MATLAB search reaches it has not been checked. The AICc was confirmed with the second simulator. This model fits the calibration period best and forecasts worst: over the 30 days its WIS is 2.9 times the baseline's, while ranked models 2 and 3 (MATLAB's 1 and 2) score 0.45 and 0.43, and with Akaike weights the ensembles follow ranked model 1.
+
+[`docs/validation/quickstart_vs_matlab.py`](docs/validation/quickstart_vs_matlab.py) repeats the comparison; its output is in [`quickstart_vs_matlab.txt`](docs/validation/quickstart_vs_matlab.txt).
+
+Bootstrap intervals, forecast scores and figures that depend on random numbers were not compared number by number; they differ from MATLAB's as two seeds do. The presets other than the quick start were run with small settings only (few start points and bootstrap refits), not with the settings of their files.
+
+## Citation and license
+
+Chowell G, Tariq A, Dahal S, Bleichrodt A, Luo R, Hyman JM. SpatialWavePredict: a tutorial-based primer and toolbox for forecasting growth trajectories using the ensemble spatial wave sub-epidemic modeling framework. *BMC Medical Research Methodology*. 2024;24:131. [doi:10.1186/s12874-024-02241-2](https://doi.org/10.1186/s12874-024-02241-2)
+
+Distributed under the [GNU General Public License v3.0](../LICENSE), like the MATLAB toolbox.
