@@ -28,6 +28,12 @@ U = struct();
 % The earlier upper bound of r, 5 times the larger of the first two
 % observations, without the floor of 10 times the largest count:
 % U.rUpperBoundFactor = 0;
+%
+% Logistic and Richards (p = 1): r is a rate per time step and its bounds come
+% from rRateBounds, default [1e-3 10] (Richards: lower end only). Another rate
+% interval, or the count-scaled bounds of the other models:
+% U.rRateBounds = [1e-4 20];
+% U.rBoundsByKernel = false;
 
 % ---- search -------------------------------------------------------------------
 % The regular grid of onset thresholds alone, as before revision SW-2:

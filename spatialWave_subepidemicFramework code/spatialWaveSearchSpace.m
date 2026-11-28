@@ -16,8 +16,12 @@ function [LB,UB,isLog,z0] = spatialWaveSearchSpace(data,flag1,method1,settings)
 %           the larger of the first two observations, depends on how the
 %           series happens to start (5 for a series that starts with 1, 0)
 %           and can be reached by a fit with a small p, which needs a large
-%           r. rUpperBoundFactor = 0 gives the earlier bounds exactly. The
-%           Gompertz bounds of r (1e-4 to 1e3) are not changed.
+%           r. The Gompertz bounds of r (1e-4 to 1e3) are not changed.
+%           With settings.rBoundsByKernel (default true) the logistic and
+%           Richards models, whose p is fixed at 1, take r from
+%           settings.rRateBounds (default [1e-3 10] per time step): logistic
+%           both ends, Richards the lower end only. rUpperBoundFactor = 0
+%           with rBoundsByKernel = false gives the earlier bounds exactly.
 %           The settings rLB ... qUB replace a bound; a lower bound equal to
 %           its upper bound fixes the parameter. Reversed bounds are an error.
 %   isLog   true for the coordinates searched on a log scale: r, K and
@@ -58,6 +62,22 @@ end
 % the upper bound of r follows the size of the counts
 if flag1~=5 && settings.rUpperBoundFactor>0
     UB(1) = max(UB(1),settings.rUpperBoundFactor*max(abs(data)));
+end
+
+% Logistic and Richards (p fixed at 1): r is a rate per time step, while the
+% bounds above are counts (r has units cases^(1-p)/time only when p is free).
+% For a window that starts with large counts the count-scaled lower bound
+% excludes every plausible rate (r >= 100 per step for first counts near
+% 20000), and the fit escapes to a single sub-epidemic far smaller than the
+% cases already observed. With settings.rBoundsByKernel these two models take
+% settings.rRateBounds instead: both ends for the logistic model, the lower
+% end only for Richards, whose r trades off against a as a -> 0. The Gompertz
+% interval (1e-4 to 1e3) is a rate interval already. (Revision SW-11.)
+if isfield(settings,'rBoundsByKernel') && settings.rBoundsByKernel && any(flag1==[3 4])
+    LB(1) = settings.rRateBounds(1);
+    if flag1==3
+        UB(1) = settings.rRateBounds(2);
+    end
 end
 
 % bounds set by the user

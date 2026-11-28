@@ -15,9 +15,12 @@ function [same,differences] = spatialWaveFitSignature(saved)
 %   of the forecast scores) and the settings of the identifiability report
 %   (PIIscale, notIdentifiedRatio, weaklyIdentifiedPII, tradeoffCorrelation)
 %   and of the intervals for model error (modelError...). A setting added
-%   after revision SW-2 (weekdayAdjustment) is taken as switched off in a fit
-%   saved before it existed, so such a fit stays usable while the setting is
-%   off and is out of date once it is switched on.
+%   after revision SW-2 (weekdayAdjustment, rBoundsByKernel) is taken as
+%   switched off in a fit saved before it existed, so such a fit stays usable
+%   while the setting is off and is out of date once it is switched on.
+%   rBoundsByKernel is on by default (revision SW-11), so a fit saved with
+%   the count-scaled bounds of r is fitted again unless the setting is
+%   switched off.
 %
 %   Revision SW-3. Used by spatialWaveRollingForecast.m to decide whether the
 %   saved fit of a date can be used again.
@@ -26,7 +29,7 @@ notCompared = {'useParallel','baselineWindow','PIIscale','notIdentifiedRatio','w
     'modelErrorIntervals','modelErrorWindow','modelErrorMinErrors','modelErrorMaxScale'};
 % Settings added after revision SW-2 that change the fit, with the value that
 % reproduces a fit made before they existed.
-addedLater = struct('weekdayAdjustment',false);
+addedLater = struct('weekdayAdjustment',false,'rBoundsByKernel',false);
 differences = {};
 if ~(isstruct(saved) && isfield(saved,'fitRevision') && isfield(saved,'fitSettings') && isstruct(saved.fitSettings))
     same = false;

@@ -19,6 +19,16 @@ function S = spatialWaveFitSettings()
 %         equal to its upper bound fixes the parameter.
 %     rUpperBoundFactor   10: the upper bound of r is at least 10 times the
 %         largest count of the calibration series. 0: the earlier bound alone.
+%     rBoundsByKernel   true: the logistic and Richards models, whose r is a
+%         rate per time step (p = 1), take the bounds of r from rRateBounds
+%         instead of the counts: both ends for the logistic model, the lower
+%         end for Richards (r trades off against a as a -> 0). The
+%         count-scaled lower bound is 100 per step for a window that starts
+%         near 20000 cases. false: the count-scaled bounds for every model,
+%         as before. The Gompertz interval (1e-4 to 1e3) is not affected.
+%         (Revision SW-11.)
+%     rRateBounds       [1e-3 10]: [lower upper] rate per time step, with
+%         0 < lower <= upper. rLB and rUB still take precedence.
 %
 %   FITTED SERIES (spatialWaveFitSeries.m)
 %     countLikelihoodOnRawData   true: Poisson and negative-binomial fits
@@ -125,6 +135,7 @@ S = struct( ...
     'logScaleR',true,'logScaleK',true,'logScaleAlpha',true, ...
     'rLB',[],'rUB',[],'pLB',[],'pUB',[],'aLB',[],'aUB',[],'KLB',[],'KUB',[],'qLB',[],'qUB',[], ...
     'rUpperBoundFactor',10, ...
+    'rBoundsByKernel',true,'rRateBounds',[1e-3 10], ...
     'countLikelihoodOnRawData',true, ...
     'optimOptions',struct(), ...
     'fitMaxAttempts',3, ...
@@ -164,7 +175,7 @@ if exist('options_fit_settings_sw','file')==2
 end
 
 % ---- validation -------------------------------------------------------------
-flags = {'logScaleR','logScaleK','logScaleAlpha','countLikelihoodOnRawData','useParallel','polish','continuationStart'};
+flags = {'logScaleR','logScaleK','logScaleAlpha','countLikelihoodOnRawData','useParallel','polish','continuationStart','rBoundsByKernel'};
 for k = 1:numel(flags)
     v = S.(flags{k});
     if ~((islogical(v) || isnumeric(v)) && isscalar(v) && (v==0 || v==1))
@@ -183,6 +194,11 @@ v = S.rUpperBoundFactor;
 if ~(isnumeric(v) && isreal(v) && isscalar(v) && isfinite(v) && v>=0)
     error('SpatialWave:FitSettings','Setting rUpperBoundFactor must be a number of at least 0.');
 end
+v = S.rRateBounds;
+if ~(isnumeric(v) && isreal(v) && numel(v)==2 && all(isfinite(v(:))) && v(1)>0 && v(1)<=v(2))
+    error('SpatialWave:FitSettings','Setting rRateBounds must be [lower upper] with 0 < lower <= upper.');
+end
+S.rRateBounds = double(v(:).');
 counts = {'fitMaxAttempts','bootstrapStarts','thresholdLowPoints'};
 minimum = [1 0 0];
 for k = 1:numel(counts)
