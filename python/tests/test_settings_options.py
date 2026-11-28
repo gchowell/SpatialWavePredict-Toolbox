@@ -24,7 +24,8 @@ def test_built_in_defaults_and_shipped_settings():
     assert S.baselineWindow is None and S.PIIscale is None and not S.weekdayAdjustment
     assert (S.notIdentifiedRatio, S.weaklyIdentifiedPII, S.tradeoffCorrelation) == (0.5, 1, 0.9)
     assert (S.modelErrorIntervals, S.modelErrorWindow, S.modelErrorMinErrors, S.modelErrorMaxScale) == (False, 3, 10, 20)
-    assert len(S) == 37
+    assert S.rBoundsByKernel is True and S.rRateBounds == (1e-3, 10)
+    assert len(S) == 39
     # with nothing passed, the settings of options_fit_settings_sw apply, as the shipped MATLAB file does
     shipped = sw.spatialWaveFitSettings()
     assert shipped.modelErrorIntervals and not shipped.weekdayAdjustment and not shipped.useParallel

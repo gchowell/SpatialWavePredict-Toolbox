@@ -28,6 +28,7 @@ _DEFAULTS = dict(
     logScaleR=True, logScaleK=True, logScaleAlpha=True,
     rLB=None, rUB=None, pLB=None, pUB=None, aLB=None, aUB=None, KLB=None, KUB=None, qLB=None, qUB=None,
     rUpperBoundFactor=10,
+    rBoundsByKernel=True, rRateBounds=(1e-3, 10),
     countLikelihoodOnRawData=True,
     optimOptions=None,
     fitMaxAttempts=3,
@@ -94,6 +95,8 @@ def options_fit_settings_sw_example():
         U['KUB'] = 5e6                  # size of the first sub-epidemic at most 5 million
         U['pLB'] = 1; U['pUB'] = 1      # fix p at 1
         U['rUpperBoundFactor'] = 0      # the earlier upper bound of r alone
+        U['rRateBounds'] = (1e-4, 20)   # rate interval of r for the logistic and Richards models
+        U['rBoundsByKernel'] = False    # count-scaled r bounds for every model, as before
         # ---- search
         U['thresholdLowPoints'] = 0     # the regular grid of onset thresholds alone
         U['continuationStart'] = False
@@ -150,6 +153,14 @@ def spatialWaveFitSettings(overrides=None):
           lower bound equal to its upper bound fixes the parameter.
       ``rUpperBoundFactor``  10: the upper bound of r is at least 10 times
           the largest count of the calibration series. 0: the earlier bound.
+      ``rBoundsByKernel``  True: the logistic and Richards models, whose r
+          is a rate per time step (p = 1), take the bounds of r from
+          ``rRateBounds`` instead of the counts: both ends for the logistic
+          model, the lower end for Richards (r trades off against a). False:
+          the count-scaled bounds for every model, as before. The Gompertz
+          interval (1e-4 to 1e3) is not affected.
+      ``rRateBounds``  (1e-3, 10): [lower, upper] rate per time step,
+          0 < lower <= upper. ``rLB`` and ``rUB`` still take precedence.
 
     FITTED SERIES (:func:`spatialWaveFitSeries`)
       ``countLikelihoodOnRawData``  True: Poisson and negative-binomial fits
@@ -239,6 +250,20 @@ def spatialWaveFitSettings(overrides=None):
         raise SpatialWaveError(
             "SpatialWave:FitSettings", "Setting rUpperBoundFactor must be a number of at least 0."
         )
+    v = S.rBoundsByKernel
+    if not ((isinstance(v, (bool, np.bool_)) or _is_number(v)) and (v == 0 or v == 1)):
+        raise SpatialWaveError("SpatialWave:FitSettings", "Setting rBoundsByKernel must be true or false.")
+    S.rBoundsByKernel = bool(v)
+    try:
+        rb = np.asarray(S.rRateBounds, dtype=float).ravel()
+        ok = rb.size == 2 and bool(np.all(np.isfinite(rb))) and 0 < rb[0] <= rb[1]
+    except (TypeError, ValueError):
+        ok = False
+    if not ok:
+        raise SpatialWaveError(
+            "SpatialWave:FitSettings", "Setting rRateBounds must be [lower upper] with 0 < lower <= upper."
+        )
+    S.rRateBounds = (float(rb[0]), float(rb[1]))
     for name, minimum in (("fitMaxAttempts", 1), ("bootstrapStarts", 0), ("thresholdLowPoints", 0)):
         v = S[name]
         if not (_is_number(v) and math.isfinite(v) and v == int(v) and v >= minimum):
@@ -541,7 +566,7 @@ _NOT_COMPARED = ("useParallel", "baselineWindow", "PIIscale", "notIdentifiedRati
                  "modelErrorMaxScale")  # fmt: skip
 # Settings added after revision SW-2 that change the fit, with the value that
 # reproduces a fit made before they existed.
-_ADDED_LATER = {"weekdayAdjustment": False}
+_ADDED_LATER = {"weekdayAdjustment": False, "rBoundsByKernel": False}
 
 
 def _same(a, b):
@@ -610,8 +635,9 @@ def spatialWaveFitSignature(saved=None, settings=None):
     Settings that do not change what a fit computes are not compared:
     ``useParallel``, ``baselineWindow``, the settings of the identifiability
     report and of the intervals for model error. A setting added after
-    revision SW-2 (``weekdayAdjustment``) is taken as switched off in a fit
-    saved before it existed.
+    revision SW-2 (``weekdayAdjustment``, ``rBoundsByKernel``) is taken as
+    switched off in a fit saved before it existed, so a fit saved with the
+    count-scaled bounds of r is not reused while ``rBoundsByKernel`` is on.
     """
     differences = []
     if not (isinstance(saved, dict) and "fitRevision" in saved and isinstance(saved.get("fitSettings"), dict)):

@@ -139,6 +139,8 @@ Every MATLAB function of the code directory is available under its MATLAB name (
 
 `fit_settings` takes the settings of `options_fit_settings_sw.m` as a dict (bounds, log scales, optimizer options, start points, random seed, parallel use, weekday adjustment, interval adjustment, identifiability limits; `help(sw.spatialWaveFitSettings)` lists them). Unknown names are an error. Without `fit_settings` the port applies `sw.options_fit_settings_sw()`, which is the MATLAB file except for `useParallel`.
 
+**Bounds of `r`.** For the logistic model (`flag1` 3), `r` is searched in `rRateBounds`, by default `(1e-3, 10)` per time step; the Richards model (4) takes the lower end only. The other models keep their bounds: count-scaled for the models with `p` estimated (0, 1, 2), and 1e-4 to 1e3 for Gompertz (5). `fit_settings={'rRateBounds': (1e-4, 20)}` changes the interval and `fit_settings={'rBoundsByKernel': False}` restores the count-scaled bounds for the logistic and Richards models, as before revision SW-11. The main README explains why.
+
 **Parallel runs.** `fit_settings={'useParallel': True}` runs the local solves of each multi-start, and the bootstrap refits, on a pool of worker processes. The quick start gave the same ranking, parameters and bootstrap refits as the serial run. It is off by default (the MATLAB file switches it on) because on Windows and macOS a script that starts worker processes must protect its entry point:
 
 ```python
@@ -185,8 +187,8 @@ One behavior is the same in both languages and worth knowing: with `method1 = 2`
 
 ```bash
 cd python
-python -m pytest -m "not slow"     # 313 tests, about 1 minute
-python -m pytest                   # 365 tests, about 8 minutes
+python -m pytest -m "not slow"     # 316 tests, about 1 minute
+python -m pytest                   # 368 tests, about 8 minutes
 ```
 
 The tests include ports of the MATLAB test folder: `spatialWaveSelfCheck` (45 checks, with the reference values the MATLAB file states), `spatialWaveEnsembleCheck` (38 checks), `test_candidate_count_isolation`, `test_selected_decline_family_wiring` and `spatialWaveFitDiagnostic`. The others were written for the port. They check each function against an independent calculation (closed-form growth curves, the negative binomial of `scipy.stats`, hand-computed AICc, WIS, weighted quantiles and rolling summaries, the moments of every error structure), the simulator against a line-by-line port of `simulateSpatialWave.m` that integrates the coupled system with events, the error identifiers, and whole runs with small settings: fit, final ranking and its guards, plots, forecasts with every weight code, ensembles, Rt, every estimation method and growth model, simultaneous onsets, the weekday adjustment, weekly and yearly data, several areas, repeatability with a seed, parallel against serial, and the rolling forecast with reuse of saved fits and interval adjustment.
@@ -210,6 +212,10 @@ No MATLAB was available where the port was written. The comparison rests on the 
 [`docs/validation/quickstart_vs_matlab.py`](docs/validation/quickstart_vs_matlab.py) repeats the comparison; its output is in [`quickstart_vs_matlab.txt`](docs/validation/quickstart_vs_matlab.txt).
 
 Bootstrap intervals, forecast scores and figures that depend on random numbers were not compared number by number; they differ from MATLAB's as two seeds do. The presets other than the quick start were run with small settings only (few start points and bootstrap refits), not with the settings of their files.
+
+### Bounds of `r` by growth model (revision SW-11)
+
+[`docs/validation/r_bounds_by_kernel.py`](docs/validation/r_bounds_by_kernel.py) fits the logistic and Richards models with the earlier count-scaled bounds of `r` and with the current ones, on calibration windows of the bundled series (up to 6 sub-epidemics, 10 start points, seed 1). The results are in [`r_bounds_by_kernel.txt`](docs/validation/r_bounds_by_kernel.txt) and [`r_bounds_by_kernel.csv`](docs/validation/r_bounds_by_kernel.csv). Logistic model with least squares, 15 windows: the current bounds gave a lower AICc in 13 (by 23 to 342) and the same fit in the 2 windows that start with small counts; in 11 windows the earlier fit was a single sub-epidemic with a carrying capacity below 5% of the cases in the window. Fit MAE fell by 52% to 84% and the forecast MAE was lower in all 13. With the Poisson and negative binomial likelihoods (2 windows each) the AICc was lower in all 4; the forecast MAE was lower in 2 and higher in 2. Richards model, 3 windows: AICc lower in all 3, with a search that took 222 to 1,198 seconds against 90 to 176 before, because the earlier search stopped on the failed fit. The quick start uses the generalized logistic model, whose bounds did not change, so the comparison with MATLAB above still holds.
 
 ## Citation and license
 

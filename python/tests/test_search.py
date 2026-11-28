@@ -29,7 +29,11 @@ def test_bounds_of_every_growth_model(flag1, p, a, K, q):
     assert LB[5:].tolist() == [0, 0] and UB[5:].tolist() == [0, 0]  # least squares: alpha and d fixed
     if flag1 == 5:  # Gompertz has its own bounds of r
         assert (LB[0], UB[0]) == (1e-4, 1e3)
-    else:  # at least 10 times the largest count
+    elif flag1 == 3:  # logistic: a rate interval (rRateBounds)
+        assert (LB[0], UB[0]) == (1e-3, 10)
+    elif flag1 == 4:  # Richards: the lower end of the rate interval
+        assert (LB[0], UB[0]) == (1e-3, 500)
+    else:  # p estimated: count-scaled, at least 10 times the largest count
         assert LB[0] == 0.025 and UB[0] == 500
     with pytest.raises(SpatialWaveError) as e:
         sw.getSpatialWaveBounds(9, DATA, [0, 0], [0, 0])
@@ -189,3 +193,44 @@ def test_threshold_grid_of_the_quick_start(covid_series):
     assert np.min(np.abs(grid - 18397.1632)) < 5e-5  # the first step of the regular grid
     assert np.min(np.abs(grid - 220.6997)) < 5e-5  # one of the six low points
     assert np.sum((grid > regular[0]) & (grid < regular[1])) == 6
+
+
+# ---- r bounds by kernel (rBoundsByKernel, rRateBounds; revision SW-11) --------
+
+
+def test_rate_bounds_for_logistic_and_richards():
+    y = np.array([21160.0, 17916.0, 25000.0, 40000.0])
+    count_lb, count_ub = np.mean(y[:2]) / 200, max(5 * 21160.0, 10 * 40000.0)
+    LB, UB, isLog, z0 = sw.spatialWaveSearchSpace(y, 3, 0)  # logistic: both ends
+    assert (LB[0], UB[0]) == (1e-3, 10) and isLog[0] and LB[0] <= z0[0] <= UB[0]
+    LB, UB, _, _ = sw.spatialWaveSearchSpace(y, 4, 0)  # Richards: lower end only
+    assert (LB[0], UB[0]) == (1e-3, count_ub)
+    for flag1 in (0, 1, 2):  # p estimated: count-scaled bounds, as before
+        LB, UB, _, _ = sw.spatialWaveSearchSpace(y, flag1, 0)
+        assert (LB[0], UB[0]) == (count_lb, count_ub)
+    LB, UB, _, _ = sw.spatialWaveSearchSpace(y, 5, 0)  # Gompertz: its own rate interval
+    assert (LB[0], UB[0]) == (1e-4, 1e3)
+
+
+def test_rate_bounds_settings():
+    y = np.array([21160.0, 17916.0, 25000.0, 40000.0])
+    S = sw.spatialWaveFitSettings(dict(rBoundsByKernel=False))
+    for flag1 in (3, 4):
+        LB, UB, _, _ = sw.spatialWaveSearchSpace(y, flag1, 0, S)
+        assert (LB[0], UB[0]) == (np.mean(y[:2]) / 200, 400000.0)
+    LB, UB, _, _ = sw.spatialWaveSearchSpace(y, 3, 0, sw.spatialWaveFitSettings(dict(rRateBounds=[1e-4, 20])))
+    assert (LB[0], UB[0]) == (1e-4, 20)
+    LB, UB, _, _ = sw.spatialWaveSearchSpace(y, 3, 0, sw.spatialWaveFitSettings(dict(rLB=0.05, rUB=2)))
+    assert (LB[0], UB[0]) == (0.05, 2)  # rLB and rUB take precedence
+    for bad in (dict(rRateBounds=[0, 1]), dict(rRateBounds=[2, 1]), dict(rRateBounds=[1]),
+                dict(rRateBounds=[1e-3, np.inf]), dict(rBoundsByKernel=2)):  # fmt: skip
+        with pytest.raises(SpatialWaveError):
+            sw.spatialWaveFitSettings(bad)
+
+
+def test_fit_saved_before_rate_bounds_is_out_of_date():
+    saved = dict(fitRevision=sw.spatialWaveFitRevision(), fitSettings=dict(sw.spatialWaveFitSettings()))
+    del saved["fitSettings"]["rBoundsByKernel"], saved["fitSettings"]["rRateBounds"]
+    same, why = sw.spatialWaveFitSignature(saved)
+    assert not same and why == ["setting rBoundsByKernel was false, now true"]
+    assert sw.spatialWaveFitSignature(saved, dict(rBoundsByKernel=False))[0]

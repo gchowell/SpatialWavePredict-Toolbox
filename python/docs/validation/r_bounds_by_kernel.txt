@@ -1,0 +1,99 @@
+Bounds of r by growth model (rBoundsByKernel, rRateBounds; revision SW-11)
+================================================================================
+Made with r_bounds_by_kernel.py and r_bounds_by_kernel_summary.py (this folder),
+Python port. Every fit: up to 6 sub-epidemics, exponential and power-law
+decline, threshold-triggered onset, 10 start points, seed 1. The rows are in
+r_bounds_by_kernel.csv.
+
+"old" = rBoundsByKernel False: r from mean(first two counts)/200 for the
+        logistic and Richards models, as before.
+"new" = default: logistic r in [1e-3, 10] per time step; Richards r from 1e-3
+        to the count-scaled upper bound.
+GGM, GLM, GRM and Gompertz have the same bounds in both, so their fits do not
+change.
+
+Windows: US COVID-19 cases, 90 days ending on day 75, 110, ..., 430 of the file
+of 05-31-2021 (column 52); columns 1 to 3 of the World13 file, 90 days ending
+on day 300; weekly mpox USA, weeks 13 to 28; SARS Singapore, first 45 days.
+Least squares fits use the 7-day moving average of the daily series
+(smoothfactor1 = 7), as the toolbox does by default; Poisson and negative
+binomial (method1 = 3) fits use the raw counts.
+Forecast MAE: mean absolute error of the best-fit curve against the raw counts
+of the next 14 days (4 weeks for mpox, 10 days for SARS). Fit MAE: against the
+fitted series. K/cases: carrying capacity of the FIRST sub-epidemic over the
+cases in the window. n: sub-epidemics active by the end of the window.
+
+Logistic model, least squares, 15 windows
+--------------------------------------------------------------------------------
+AICc lower with the new bounds in 13 windows (by 23 to 342), the same in 2,
+higher in none. The 2 unchanged windows start with counts of 17 and 2, where the
+old lower bound (0.04 and 0.005) did not bind.
+In 11 of the 13 the old fit was a single sub-epidemic with a carrying capacity
+below 5% of the cases in the window (r from 1,000 to 690,000 per day); in the
+other 2 (mpox, World13 column 2) r ended on or just above its lower bound.
+With the new bounds r is between 0.06 and 0.79 per time step and no fit ended
+on a bound of r. Fit MAE fell by 52% to 84%. Forecast MAE was lower in all 13.
+Median time of a search: 69 s (old), 97 s (new).
+
+Logistic model, Poisson and negative binomial likelihoods, 2 windows each
+--------------------------------------------------------------------------------
+AICc lower in all 4 and fit MAE lower by 54% to 58%. Forecast MAE was lower for
+the window ending on day 350 and higher for the one ending on day 190 with both
+likelihoods (37,644 against 79,316 and 116,183): there the old forecast was the
+flat tail of a saturated curve, and the new six-sub-epidemic waves kept rising
+while the reported cases levelled off.
+
+Richards model, least squares, 3 windows
+--------------------------------------------------------------------------------
+AICc lower with the new bounds in all 3: by 457 (US cases, day 190), 346 (day
+350) and 1.8 (mpox). In the two US windows the old fit was the same single
+small sub-epidemic as for the logistic model (carrying capacity 1% and 2% of the
+cases in the window, r = 2,382 and 5,075). With the new lower bound the fit MAE
+fell from 46,791 to 2,836 and from 182,019 to 20,987, and the forecast MAE from
+37,644 to 8,717 and from 73,258 to 47,654. In the mpox window the old search
+had already found a fit on the ridge (r = 1,126, a = 0.0004); the new fit is
+equivalent (fit MAE 78 and 76, forecast MAE 6 and 7).
+The searches took 90 s, 92 s and 176 s with the old bounds and 1,198 s, 1,130 s
+and 222 s with the new ones (two fits running at a time on two cores).
+
+Time of a Richards search. One candidate of the window ending on day 190
+(6 sub-epidemics, exponential decline, threshold 200,000) took 721 evaluations
+of the objective with the old bounds, where every start stops at once on the
+failed fit, and 31,449 with the new ones; the logistic model took 1,388. With r
+also capped at 10 it took 23,727 and r ended on the cap (a = 0.005), with a
+higher objective, so the Richards model takes only the lower end of the rate
+interval. The fits move along the ridge of the Richards model towards its
+Gompertz limit (a -> 0 with r*a constant), which the optimizer follows slowly.
+
+How the windows were fitted. Nine of the least-squares logistic windows
+(day 75, 150, 190, 270, 350, 430, World13 column 1, mpox, SARS) and the
+Richards window of day 350 were fitted before the change, with the settings
+rLB = 1e-3 (and rUB = 10 for the logistic model) for "new"; the others with the
+changed code. The two give the same bounds, scales and seed: checked for 9
+windows, the 6 growth models and 4 estimation methods (216 cases).
+
+All fits, old -> new
+--------------------------------------------------------------------------------
+model     method   series              end    first  old rLB |      AICc old ->        new |        r old -> new      | K/cases old -> new | n old->new |  fit MAE old -> new   | fc MAE old -> new   | secs old/new
+logistic  LSQ      SARS Singapore       45        2    0.005 |         276.3 ->         276.3 |     0.2336 -> 0.2336    |  0.650 ->  0.650 | 3 -> 3 |        2 ->        2 |        2 ->        2 | 99.1/107.5
+logistic  LSQ      covid World13 col1  300    49298      237 |        2251.9 ->        2141.7 |       4357 -> 0.1543    |  0.036 ->  0.466 | 1 -> 6 |    26606 ->    12660 |    32815 ->    24014 | 65.2/73.4
+logistic  LSQ      covid World13 col2  300      324     1.35 |        1808.8 ->        1467.0 |      1.408 -> 0.1209    |  0.013 ->  0.436 | 6 -> 6 |     1866 ->      293 |     5435 ->     1992 | 150.2/137.4
+logistic  LSQ      covid World13 col3  300    13056     61.5 |        2026.2 ->        1883.9 |  2.712e+04 -> 0.1578    |  0.033 ->  0.380 | 1 -> 6 |     7740 ->     2872 |     7971 ->     6540 | 121.4/96.9
+logistic  LSQ      covid cases USA      75       17   0.0425 |        1420.5 ->        1420.5 |     0.2996 -> 0.2996    |  0.253 ->  0.253 | 6 -> 6 |      997 ->      997 |     2069 ->     2069 | 48.6/40.0
+logistic  LSQ      covid cases USA     110     2661     17.9 |        2228.2 ->        2093.8 |       1012 -> 0.1706    |  0.004 ->  0.428 | 1 -> 6 |    23342 ->     9247 |    34501 ->    31362 | 56.5/113.1
+logistic  LSQ      covid cases USA     150    23703      121 |        2315.8 ->        2101.0 |  1.967e+04 -> 0.06334   |  0.016 ->  1.309 | 1 -> 1 |    35057 ->     8416 |    58529 ->     8424 | 69.3/94.2
+logistic  LSQ      covid cases USA     190    21160     97.7 |        2355.9 ->        2189.9 |  9.965e+04 -> 0.09775   |  0.010 ->  0.757 | 1 -> 1 |    46791 ->    17738 |    37644 ->    33471 | 45.5/88.0
+logistic  LSQ      covid cases USA     230    75820      370 |        2352.5 ->        2230.6 |  8.888e+04 -> 0.1711    |  0.033 ->  0.416 | 1 -> 6 |    47005 ->    20553 |    67160 ->    55341 | 85.2/101.7
+logistic  LSQ      covid cases USA     270    40360      214 |        2456.2 ->        2207.5 |       6013 -> 0.06256   |  0.013 ->  1.653 | 1 -> 1 |    72781 ->    17647 |   182416 ->    34136 | 53.0/86.4
+logistic  LSQ      covid cases USA     310    35715      188 |        2562.6 ->        2358.5 |       1466 -> 0.08697   |  0.006 ->  0.896 | 1 -> 1 |   142201 ->    44423 |   241575 ->   173196 | 66.9/98.7
+logistic  LSQ      covid cases USA     350   180389      870 |        2596.9 ->        2447.5 |       4882 -> 0.08423   |  0.021 ->  0.777 | 1 -> 1 |   182019 ->    65933 |    73258 ->    49277 | 66.9/77.7
+logistic  LSQ      covid cases USA     390   229618 1.06e+03 |        2547.0 ->        2403.0 |  6.872e+05 -> 0.1704    |  0.036 ->  0.585 | 1 -> 6 |   124344 ->    50870 |    65247 ->    46097 | 72.4/145.9
+logistic  LSQ      covid cases USA     430   135202      626 |        2413.9 ->        2308.8 |  1.178e+04 -> 0.1932    |  0.043 ->  0.357 | 1 -> 6 |    65626 ->    31256 |    37979 ->    34580 | 82.0/106.3
+logistic  LSQ      mpox weekly USA      28     3052     14.8 |         262.6 ->         239.5 |      14.82 -> 0.7859    |  0.223 ->  0.767 | 4 -> 6 |      455 ->      192 |       10 ->        6 | 89.4/30.8
+logistic  Poisson  covid cases USA     190    21160     97.7 |    57473967.4 ->   -81907524.3 |       3751 -> 0.1264    |  0.009 ->  0.873 | 1 -> 6 |    46782 ->    21698 |    37644 ->    79316 | 35.7/60.2
+logistic  Poisson  covid cases USA     350   180389      870 |   218098219.9 ->  -365237315.1 |       5050 -> 0.08995   |  0.021 ->  0.885 | 1 -> 6 |   181603 ->    76898 |    73258 ->    50848 | 42.3/40.5
+logistic  NB       covid cases USA     190    21160     97.7 |   -83434418.6 ->   -83437513.9 |      679.5 -> 0.1295    |  0.014 ->  0.842 | 1 -> 6 |    47002 ->    21830 |    37644 ->   116183 | 53.7/102.8
+logistic  NB       covid cases USA     350   180389      870 |  -372675519.0 ->  -372678893.6 |       9102 -> 0.08616   |  0.024 ->  0.928 | 1 -> 1 |   182136 ->    77775 |    73258 ->    44029 | 36.5/108.4
+Richards  LSQ      covid cases USA     190    21160     97.7 |        2358.1 ->        1901.2 |       2382 -> 15.57     |  0.010 ->  0.525 | 1 -> 5 |    46791 ->     2836 |    37644 ->     8717 | 89.7/1197.6  a 6.2 -> 0.00361
+Richards  LSQ      covid cases USA     350   180389      870 |        2599.1 ->        2252.7 |       5075 -> 3.066     |  0.021 ->  0.188 | 1 -> 6 |   182019 ->    20987 |    73258 ->    47654 | 91.5/1129.9  a 4.65 -> 0.0467
+Richards  LSQ      mpox weekly USA      28     3052     14.8 |         212.8 ->         211.1 |       1126 -> 3.196     |  0.819 ->  0.648 | 2 -> 3 |       78 ->       76 |        6 ->        7 | 175.9/222.1  a 0.000444 -> 0.224

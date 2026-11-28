@@ -75,8 +75,11 @@ def spatialWaveSearchSpace(data, flag1, method1, settings=None):
         from 1e-8 to 1e5 for methods 3, 4, 5 (fixed at 0 otherwise) and d
         from 0.2 to 100 for method 5 (fixed at 0 otherwise). Unless the
         growth model is Gompertz, the upper bound of r is at least
-        ``settings.rUpperBoundFactor`` (10) times the largest count. The
-        settings ``rLB`` ... ``qUB`` replace a bound. A parameter with
+        ``settings.rUpperBoundFactor`` (10) times the largest count. With
+        ``settings.rBoundsByKernel`` (default True) the models with p = 1
+        other than Gompertz take r from ``settings.rRateBounds`` (default
+        1e-3 to 10 per time step): logistic both ends, Richards the lower
+        end only. The settings ``rLB`` ... ``qUB`` replace a bound. A parameter with
         ``LB == UB`` is fixed. Reversed bounds are an error.
     ``isLog``  True for the coordinates searched on a log scale: r, K and
         alpha, when the setting is on, the lower bound is positive and the
@@ -112,6 +115,19 @@ def spatialWaveSearchSpace(data, flag1, method1, settings=None):
     # constrain a sensible fit.
     if flag1 != 5 and settings.rUpperBoundFactor > 0:
         UB[0] = max(UB[0], settings.rUpperBoundFactor * float(np.max(np.abs(data))))
+    # Logistic and Richards (p fixed at 1): r is a rate per time step, while the
+    # bounds above are counts (r has units cases^(1-p)/time only when p is
+    # free). For a window that starts with large counts the count-scaled lower
+    # bound excludes every plausible rate (r >= 100 per step for first counts
+    # near 20000), and the fit escapes to a single sub-epidemic far smaller
+    # than the cases already observed. With rBoundsByKernel these two models
+    # take rRateBounds instead: both ends for the logistic model, the lower
+    # end only for Richards, whose r trades off against a as a -> 0. The
+    # Gompertz interval (1e-4 to 1e3) is a rate interval already.
+    if settings.rBoundsByKernel and flag1 in (3, 4):
+        LB[0] = float(settings.rRateBounds[0])
+        if flag1 == 3:
+            UB[0] = float(settings.rRateBounds[1])
     for k, name in enumerate(("r", "p", "a", "K", "q")):
         lower = settings.get(name + "LB")
         upper = settings.get(name + "UB")
