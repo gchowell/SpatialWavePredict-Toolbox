@@ -104,6 +104,13 @@ if ~isempty(weekdayCurve)
     I0=I0/weekdayCurve(1);
     fprintf('Day-of-week factors, from the day of the first observation: %s\n',mat2str(weekday.byPosition',3));
 end
+% Revision SW-12. First value of every fitted curve, on the scale of ydata:
+% the model starts at I0 whatever the parameters are (spatialWaveIncidence.m).
+% The AICc leaves that point out (getAICc.m, spatialWaveAICcAdjustment.m).
+firstFitted=I0;
+if ~isempty(weekdayCurve)
+    firstFitted=I0*weekdayCurve(1);
+end
 if fitSeriesInfo.smoothedCountLikelihood
     warning('SpatialWave:SmoothedCountLikelihood', ...
         ['method1 = %d fits a count likelihood to a %g-point moving average. The fitted dispersion ', ...
@@ -156,15 +163,19 @@ for npatches2 = npatchess
     % Keep the configured search dimension separate from activated counts.
     configuredNpatches = npatches2;
 
-    % AICc needs more data points than parameters plus one (getAICc.m). A
-    % candidate that is too large for this series is not fitted.
+    % AICc needs more informative data points than parameters plus one
+    % (getAICc.m). A candidate that is too large for this series is not
+    % fitted. Revision SW-12: the first point is fixed at the first
+    % observation and does not count, so length(ydata)-1 points carry
+    % information.
     kCandidate=get_nparams(method1,dist1,configuredNpatches,flag1,1,onset_fixed);
-    if length(ydata)<=kCandidate+1
+    if length(ydata)-1<=kCandidate+1
         candidatesTooLarge(end+1,:)=[configuredNpatches kCandidate length(ydata)]; %#ok<AGROW>
         warning('SpatialWave:CandidateTooLarge', ...
             ['Models with %d sub-epidemic(s) have %d parameters, too many for the %d data points ', ...
-             '(AICc needs more than %d). They are left out of the search.'], ...
-            configuredNpatches,kCandidate,length(ydata),kCandidate+1);
+             '(AICc needs more than %d: the first point is fixed and does not count). ', ...
+             'They are left out of the search.'], ...
+            configuredNpatches,kCandidate,length(ydata),kCandidate+2);
         continue
     end
 
@@ -233,7 +244,9 @@ for npatches2 = npatchess
             % without changing the configured dimension used by later fits.
             activatedNpatches = min(configuredNpatches,fitInfo.nActive);
 
-            AICc = getAICc(method1,dist1,activatedNpatches,flag1(1),1,fval,length(ydata),onset_fixed);
+            % Revision SW-12: complete likelihood of the points after the first.
+            fvalAdjust = spatialWaveAICcAdjustment(method1,ydata,firstFitted,P(end-1),P(end));
+            AICc = getAICc(method1,dist1,activatedNpatches,flag1(1),1,fval,length(ydata),onset_fixed,fvalAdjust);
 
             RMSES(end+1,:) = [activatedNpatches onset_thr typedecline1 AICc]; %#ok<AGROW>
             PS(end+1,:)    = P; %#ok<AGROW>
@@ -249,7 +262,8 @@ end
 if isempty(RMSES) && ~isempty(candidatesTooLarge) && isempty(fitDiagnostics)
     error('SpatialWave:TooFewDataPoints', ...
         ['No model can be ranked: the series has %d data points and the smallest model has %d parameters. ', ...
-         'AICc needs more data points than parameters plus one.'],length(ydata),min(candidatesTooLarge(:,2)));
+         'AICc needs more data points than parameters plus two (the first point is fixed and does not count).'], ...
+        length(ydata),min(candidatesTooLarge(:,2)));
 end
 if isempty(RMSES)
     error('SpatialWave:NoValidCandidates','No candidate model has a converged, valid fit.');

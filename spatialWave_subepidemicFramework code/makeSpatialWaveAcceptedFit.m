@@ -4,8 +4,11 @@ function fit = makeSpatialWaveAcceptedFit(P,Pstart,bestfit,components,data1,targ
 %MAKESPATIALWAVEACCEPTEDFIT Freeze and score the accepted (pre-bootstrap) fit.
 % No integration or optimization is performed here. The scored curve is the
 % actual final curve, not an optimizer's last global yfit or its initializer.
-% Existing likelihood constants, zero handling and parameter-count rules are
-% retained. This does not repair NB data conventions.
+% Zero handling and the parameter-count rules are retained. This does not
+% repair NB data conventions. Revision SW-12: the AICc is the complete
+% likelihood of the points after the first one (getAICc.m). objectiveValue
+% is still the objective of all points, as the optimizer returned it, and
+% numObservations is still the length of the fitted series.
 %
 % NPATCHES is the number of sub-epidemics ACTIVE in the accepted curve (it
 % enters the AICc, as in the search) and COMPONENTS holds their trajectories.
@@ -38,9 +41,11 @@ if ~isreal(bestfit) || any(~isfinite(bestfit)) || isempty(bestfit) || ...
 end
 n=numel(target);
 k=get_nparams(method1,dist1,npatches,flag1,1,onset_fixed);
-if n<=k+1
+% Revision SW-12: the first point is fixed at the first observation and does
+% not count, so n-1 points carry information (getAICc.m).
+if n-1<=k+1
     error('SpatialWave:UnsupportedFinalFitAICc', ...
-        'Cannot report final-fit AICc with n=%d and k=%d; n must exceed k+1.',n,k);
+        'Cannot report final-fit AICc with n=%d and k=%d; n must exceed k+2 (the first point does not count).',n,k);
 end
 if sum(bestfit)==0
     error('SpatialWave:InvalidAcceptedCurve', ...
@@ -51,7 +56,10 @@ if ~isscalar(fval) || ~isreal(fval) || ~isfinite(fval)
     error('SpatialWave:InvalidAcceptedObjective', ...
         'The objective evaluated on the accepted curve must be finite and real.');
 end
-[AICc,part1,part2,kAICc]=getAICc(method1,dist1,npatches,flag1,1,fval,n,onset_fixed);
+% Revision SW-12: complete likelihood of the points after the first. The first
+% fitted value is read from the curve that was scored.
+fvalAdjust=spatialWaveAICcAdjustment(method1,target,scoringCurve(1),P(end-1),P(end));
+[AICc,part1,part2,kAICc]=getAICc(method1,dist1,npatches,flag1,1,fval,n,onset_fixed,fvalAdjust);
 if k~=kAICc || ~isscalar(AICc) || ~isreal(AICc) || ~isfinite(AICc)
     error('SpatialWave:InvalidAcceptedAICc', ...
         'The accepted curve must produce a finite real AICc with a consistent parameter count.');

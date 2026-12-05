@@ -5,6 +5,7 @@ import math
 
 import numpy as np
 import pytest
+from scipy import stats
 
 import spatialwavepredict as sw
 from spatialwavepredict import fitting
@@ -305,7 +306,12 @@ def test_accepted_fit_is_scored_from_its_curve():
     assert f.patchCap == 2 and f.method == 0 and f.distribution == 0 and f.growthModel == 1 and f.onsetFixed == 1
     sse = float(np.sum((q.y - best) ** 2))
     np.testing.assert_allclose(f.objectiveValue, sse)
-    AICc, part1, part2, numparams = sw.getAICc(0, 0, 2, 1, 1, sse, q.y.size, 1)
+    # revision SW-12: scored on the points after the first one, whose fitted value is the first observation
+    adjust = sw.spatialWaveAICcAdjustment(0, q.y, best[0])[0]
+    AICc, part1, part2, numparams, nEff = sw.getAICc(0, 0, 2, 1, 1, sse, q.y.size, 1, adjust)
+    assert nEff == q.y.size - 1
+    sd = math.sqrt(np.sum((q.y[1:] - best[1:]) ** 2) / nEff)
+    assert part1 == pytest.approx(-2 * stats.norm.logpdf(q.y[1:], best[1:], sd).sum(), rel=1e-9, abs=1e-6)
     np.testing.assert_allclose(f.AICc, AICc)
     np.testing.assert_allclose(f.AICcFitTerm, part1)
     np.testing.assert_allclose(f.AICcPenaltyTerm, part2)

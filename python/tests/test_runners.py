@@ -11,6 +11,7 @@ day and its MAE of 2,956.69 over the 30 days after May 11, 2020.
 """
 
 import glob
+import math
 import os
 import shutil
 import warnings
@@ -18,6 +19,7 @@ import warnings
 import matplotlib.pyplot as plt
 import numpy as np
 import pytest
+from scipy import stats
 
 import spatialwavepredict as sw
 from spatialwavepredict.io import load_mat, readtable, scalar
@@ -134,7 +136,7 @@ def test_rank_files_hold_the_accepted_fit_and_its_refits(small):
         assert S.Phatss.shape == (10, 7)
         assert S.curves.shape == (45, 10)
         assert S.data1.shape == (45, 2)
-        assert S.fitRevision == sw.spatialWaveFitRevision() == "SW-2"
+        assert S.fitRevision == sw.spatialWaveFitRevision() == "SW-12"
         np.testing.assert_array_equal(S.P0, r.PS[k - 1])
         assert S.AICc_best == r.RMSES[k - 1, 3]
         assert [S.npatches, S.onset_thr, S.typedecline1] == list(r.RMSES[k - 1, :3])
@@ -169,8 +171,15 @@ def test_saved_curve_score_and_parameters_agree(small):
         np.testing.assert_allclose(f.target, target, rtol=1e-12)
         sse = float(np.sum((target - totinc) ** 2))
         np.testing.assert_allclose(f.objectiveValue, sse, rtol=1e-9)
-        AICc = sw.getAICc(0, 0, S.npatches, 1, 1, sse, 45, 0)[0]
-        np.testing.assert_allclose(f.AICc, AICc, rtol=1e-10)
+        # revision SW-12: the complete Gaussian likelihood of days 2 to 45. The curve starts at the first
+        # observation and the moving average does not, so the first residual is a constant that is left out.
+        assert totinc[0] == pytest.approx(S.data1[0, 1], rel=1e-12) and target[0] != S.data1[0, 1]
+        k = sw.get_nparams(0, 0, S.npatches, 1, 1, 0)
+        sd = math.sqrt(np.sum((target[1:] - totinc[1:]) ** 2) / 44)
+        expected = -2 * stats.norm.logpdf(target[1:], totinc[1:], sd).sum() + 2 * k + 2 * k * (k + 1) / (44 - k - 1)
+        np.testing.assert_allclose(f.AICc, expected, rtol=1e-9)
+        adjust = sw.spatialWaveAICcAdjustment(0, target, totinc[0])[0]
+        np.testing.assert_allclose(f.AICc, sw.getAICc(0, 0, S.npatches, 1, 1, sse, 45, 0, adjust)[0], rtol=1e-10)
         assert f.numParameters == sw.get_nparams(0, 0, S.npatches, 1, 1, 0)
 
 

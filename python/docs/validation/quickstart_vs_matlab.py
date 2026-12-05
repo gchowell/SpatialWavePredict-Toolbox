@@ -19,6 +19,10 @@ Run from the ``python`` folder (the fit takes several minutes)::
     python docs/validation/quickstart_vs_matlab.py --parallel
 
 The comparison is printed and written to docs/validation/quickstart_vs_matlab.txt.
+
+The figure and the values below are those of fit revision SW-12 (figures of
+2026-12-05). Before that revision the AICc of the same four models was
+1343.27, 1345.32, 1346.88 and 1353.92 (n*log(SSE) for all n points).
 """
 
 import argparse
@@ -43,8 +47,8 @@ import spatialwavepredict as sw  # noqa: E402
 from spatialwavepredict.ranking import load_rank_file  # noqa: E402
 
 # read off docs/images/rankings.png: active sub-epidemics, C_thr, AICc
-MATLAB_RANKING = [(4, "18397.1632", "1343.27"), (4, "18397.1632", "1345.32"), (6, "220.6997", "1346.88"),
-                  (6, "220.6997", "1353.92")]  # fmt: skip
+MATLAB_RANKING = [(4, "18397.1632", "1217.06"), (4, "18397.1632", "1219.08"), (6, "220.6997", "1220.62"),
+                  (6, "220.6997", "1227.57")]  # fmt: skip
 MATLAB_BASELINE = 23802.14
 MATLAB_BASELINE_MAE = 2956.69
 
@@ -137,7 +141,9 @@ def main():
         curve = np.concatenate([[total[0] - (S.patchCap - 1)], np.diff(total)])
         target = sw.movmean(S.data1[:, 1], opts.smoothfactor1)
         sse = float(np.sum((target - curve) ** 2))
-        aicc = sw.getAICc(opts.method1, opts.dist1, S.npatches, opts.flag1, 1, sse, target.size, opts.onset_fixed)[0]
+        adjust = sw.spatialWaveAICcAdjustment(opts.method1, target, curve[0], P[5], P[6])[0]  # revision SW-12
+        aicc = sw.getAICc(opts.method1, opts.dist1, S.npatches, opts.flag1, 1, sse, target.size, opts.onset_fixed,
+                          adjust)[0]  # fmt: skip
         say("   %-5d %-7d %-12.4f %-7d %-12.4f %-14.1f %-12.4f %.1e" % (k, S.npatches, S.onset_thr, S.typedecline1,
                                                                         S.AICc_best, sse, aicc, aicc - S.AICc_best))  # fmt: skip
     say()

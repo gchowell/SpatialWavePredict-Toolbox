@@ -54,13 +54,18 @@ _DEFAULTS = dict(
 
 
 def spatialWaveFitRevision():
-    """Name of the revision of the fitting layer: ``'SW-2'``.
+    """Name of the revision of the fitting layer: ``'SW-12'``.
 
     Port of ``spatialWaveFitRevision.m``. It is saved with every fit
     (variable ``fitRevision``) and changes only when a revision changes what
-    a fit computes.
+    a fit computes. ``'SW-12'`` (December 2026): the AICc is the complete
+    likelihood of the points after the first one and least squares counts its
+    variance for every ``dist1``. The fitted parameters of a candidate do not
+    change; its AICc does, and with it close rankings and ensemble weights. A
+    fit saved with ``'SW-2'`` holds the earlier AICc and is fitted again by
+    the rolling forecast.
     """
-    return "SW-2"
+    return "SW-12"
 
 
 def options_fit_settings_sw():

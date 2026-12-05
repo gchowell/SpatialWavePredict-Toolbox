@@ -187,8 +187,8 @@ One behavior is the same in both languages and worth knowing: with `method1 = 2`
 
 ```bash
 cd python
-python -m pytest -m "not slow"     # 316 tests, about 1 minute
-python -m pytest                   # 368 tests, about 8 minutes
+python -m pytest -m "not slow"     # 347 tests, about 1 minute
+python -m pytest                   # 399 tests, about 8 minutes
 ```
 
 The tests include ports of the MATLAB test folder: `spatialWaveSelfCheck` (45 checks, with the reference values the MATLAB file states), `spatialWaveEnsembleCheck` (38 checks), `test_candidate_count_isolation`, `test_selected_decline_family_wiring` and `spatialWaveFitDiagnostic`. The others were written for the port. They check each function against an independent calculation (closed-form growth curves, the negative binomial of `scipy.stats`, hand-computed AICc, WIS, weighted quantiles and rolling summaries, the moments of every error structure), the simulator against a line-by-line port of `simulateSpatialWave.m` that integrates the coupled system with events, the error identifiers, and whole runs with small settings: fit, final ranking and its guards, plots, forecasts with every weight code, ensembles, Rt, every estimation method and growth model, simultaneous onsets, the weekday adjustment, weekly and yearly data, several areas, repeatability with a seed, parallel against serial, and the rolling forecast with reuse of saved fits and interval adjustment.
@@ -197,17 +197,19 @@ The tests include ports of the MATLAB test folder: `spatialWaveSelfCheck` (45 ch
 
 No MATLAB was available where the port was written. The comparison rests on the numbers the repository shows for the quick start.
 
+The figure and the values below are those of revision SW-12 (figures of 2026-12-05). Before that revision the AICc of the same four models was 1343.27, 1345.32, 1346.88 and 1353.92.
+
 - **Data checks.** The two README values hold: the flat baseline is 23,802.14 cases per day and its MAE over the 30 days after May 11 is 2,956.69.
 - **Ranked models.** The four models of [`docs/images/rankings.png`](../docs/images/rankings.png) are in the Python search with the same number of active sub-epidemics, onset threshold and AICc, to every digit the figure prints:
 
 | MATLAB rank | Active sub-epidemics | C_thr | AICc (MATLAB figure) | AICc (Python) | Python rank |
 |---:|---:|---:|---:|---:|---:|
-| 1 | 4 | 18397.1632 | 1343.27 | 1343.2692 | 2 |
-| 2 | 4 | 18397.1632 | 1345.32 | 1345.3186 | 3 |
-| 3 | 6 | 220.6997 | 1346.88 | 1346.8850 | 4 |
-| 4 | 6 | 220.6997 | 1353.92 | 1353.9230 | (5th in the search) |
+| 1 | 4 | 18397.1632 | 1217.06 | 1217.0558 | 2 |
+| 2 | 4 | 18397.1632 | 1219.08 | 1219.0779 | 3 |
+| 3 | 6 | 220.6997 | 1220.62 | 1220.6234 | 4 |
+| 4 | 6 | 220.6997 | 1227.57 | 1227.5676 | (5th in the search) |
 
-- **One more model.** For the candidate with six sub-epidemics, power-law decline and C_thr = 73.0406, the Python search found a minimum with AICc 1328.17, lower than any model of the MATLAB figure: r = 0.549945, p = 0.924328, K = 328085.9, q = 0.210031 (sum of squared errors 4.1138e7 against the 7-day moving average). It is ranked model 1 of the Python fit. One of the 22 local runs of that candidate ended there, so a search can miss it; whether the MATLAB search reaches it has not been checked. The AICc was confirmed with the second simulator. This model fits the calibration period best and forecasts worst: over the 30 days its WIS is 2.9 times the baseline's, while ranked models 2 and 3 (MATLAB's 1 and 2) score 0.45 and 0.43, and with Akaike weights the ensembles follow ranked model 1.
+- **One more model.** For the candidate with six sub-epidemics, power-law decline and C_thr = 73.0406, the Python search found a minimum with AICc 1202.16, lower than any model of the MATLAB figure: r = 0.549882, p = 0.924343, K = 328101.7, q = 0.210030 (sum of squared errors 4.1138e7 against the 7-day moving average). It is ranked model 1 of the Python fit. One of the 22 local runs of that candidate ended there, so a search can miss it; whether the MATLAB search reaches it has not been checked. The AICc was confirmed with the second simulator. This model fits the calibration period best and forecasts worst: over the 30 days its WIS is 2.9 times the baseline's, while ranked models 2 and 3 (MATLAB's 1 and 2) score 0.45 and 0.43, and with Akaike weights the ensembles follow ranked model 1.
 
 [`docs/validation/quickstart_vs_matlab.py`](docs/validation/quickstart_vs_matlab.py) repeats the comparison; its output is in [`quickstart_vs_matlab.txt`](docs/validation/quickstart_vs_matlab.txt).
 

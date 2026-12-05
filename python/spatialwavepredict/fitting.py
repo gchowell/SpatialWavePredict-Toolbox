@@ -29,7 +29,7 @@ import numpy as np
 from scipy.optimize import Bounds, minimize
 from scipy.special import gammaln
 
-from .aicc import get_nparams, getAICc
+from .aicc import get_nparams, getAICc, spatialWaveAICcAdjustment
 from .errors import SpatialWaveError, spatialWaveWarning
 from .identifiability import spatialWaveIdentifiability, spatialWavePrintPII
 from .likelihood import getSpatialWaveObjective, spatialWaveObjective
@@ -809,6 +809,10 @@ def fittingModifiedLogisticFunctionPatchABC(
             print(
                 "Day-of-week factors, from the day of the first observation: %s" % mat2str(weekday.byPosition, 3)
             )
+    # Revision SW-12. First value of every fitted curve, on the scale of ydata:
+    # the model starts at I0 whatever the parameters are. The AICc leaves that
+    # point out (getAICc, spatialWaveAICcAdjustment).
+    firstFitted = I0 if weekdayCurve is None else I0 * weekdayCurve[0]
 
     if fitSeriesInfo.smoothedCountLikelihood:
         spatialWaveWarning(
@@ -859,16 +863,19 @@ def fittingModifiedLogisticFunctionPatchABC(
     # <==== Evaluate AICc across models with different number of subepidemics and C_thr values ========>
     # <================================================================================================>
     for configuredNpatches in npatchess:
-        # AICc needs more data points than parameters plus one (getAICc). A
-        # candidate that is too large for this series is not fitted.
+        # AICc needs more informative data points than parameters plus one
+        # (getAICc). A candidate that is too large for this series is not
+        # fitted. Revision SW-12: the first point is fixed at the first
+        # observation and does not count.
         kCandidate = get_nparams(method1, dist1, configuredNpatches, flag1, 1, onset_fixed)
-        if ydata.size <= kCandidate + 1:
+        if ydata.size - 1 <= kCandidate + 1:
             candidatesTooLarge.append([configuredNpatches, kCandidate, ydata.size])
             spatialWaveWarning(
                 "SpatialWave:CandidateTooLarge",
                 "Models with %d sub-epidemic(s) have %d parameters, too many for the %d data points "
-                "(AICc needs more than %d). They are left out of the search.",
-                configuredNpatches, kCandidate, ydata.size, kCandidate + 1,
+                "(AICc needs more than %d: the first point is fixed and does not count). "
+                "They are left out of the search.",
+                configuredNpatches, kCandidate, ydata.size, kCandidate + 2,
             )  # fmt: skip
             continue
 
@@ -933,7 +940,11 @@ def fittingModifiedLogisticFunctionPatchABC(
                 # became active; the configured number stays in the context of
                 # the later fits.
                 activatedNpatches = min(configuredNpatches, fitInfo.nActive)
-                AICc = getAICc(method1, dist1, activatedNpatches, flag1, 1, fval, ydata.size, onset_fixed)[0]
+                # Revision SW-12: complete likelihood of the points after the first.
+                fvalAdjust = spatialWaveAICcAdjustment(method1, ydata, firstFitted, float(P[-2]), float(P[-1]))[0]
+                AICc = getAICc(
+                    method1, dist1, activatedNpatches, flag1, 1, fval, ydata.size, onset_fixed, fvalAdjust
+                )[0]
 
                 rankRows.append([activatedNpatches, onset_thr, typedecline1, AICc])
                 paramRows.append(np.asarray(P, dtype=float).ravel())
@@ -1147,10 +1158,13 @@ def makeSpatialWaveAcceptedFit(
         )
     n = target.size
     k = get_nparams(method1, dist1, npatches, flag1, 1, onset_fixed)
-    if n <= k + 1:
+    # Revision SW-12: the first point is fixed at the first observation and does
+    # not count, so n - 1 points carry information (getAICc).
+    if n - 1 <= k + 1:
         raise SpatialWaveError(
             "SpatialWave:UnsupportedFinalFitAICc",
-            "Cannot report final-fit AICc with n=%d and k=%d; n must exceed k+1." % (n, k),
+            "Cannot report final-fit AICc with n=%d and k=%d; n must exceed k+2 (the first point does not count)."
+            % (n, k),
         )
     if np.sum(bestfit) == 0:
         raise SpatialWaveError(
@@ -1162,7 +1176,10 @@ def makeSpatialWaveAcceptedFit(
             "SpatialWave:InvalidAcceptedObjective",
             "The objective evaluated on the accepted curve must be finite and real.",
         )
-    AICc, part1, part2, kAICc = getAICc(method1, dist1, npatches, flag1, 1, fval, n, onset_fixed)
+    # Revision SW-12: complete likelihood of the points after the first. The
+    # first fitted value is read from the curve that was scored.
+    fvalAdjust = spatialWaveAICcAdjustment(method1, target, float(scoringCurve[0]), float(P[-2]), float(P[-1]))[0]
+    AICc, part1, part2, kAICc, _ = getAICc(method1, dist1, npatches, flag1, 1, fval, n, onset_fixed, fvalAdjust)
     if k != kAICc or not math.isfinite(AICc):
         raise SpatialWaveError(
             "SpatialWave:InvalidAcceptedAICc",
