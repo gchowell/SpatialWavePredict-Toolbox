@@ -1,5 +1,7 @@
 # SpatialWavePredict for Python
 
+[Compare issued predictive medians on shared held-out targets](../docs/point-benchmark/README.md) using `benchmark_point_scores`.
+
 A Python port of the SpatialWavePredict MATLAB toolbox: fit an incidence series as a wave of overlapping sub-epidemics, rank the fitted models by AICc, forecast with the top-ranked models and their ensembles, score the forecasts against a flat baseline, and report parameter identifiability and the effective reproduction number.
 
 Functions keep their MATLAB names and argument order, and the output files keep their MATLAB names and layouts, so the [main README](../README.md) describes this port as well. This page covers what is specific to Python.

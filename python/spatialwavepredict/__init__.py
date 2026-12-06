@@ -16,6 +16,7 @@ See the README of the ``python`` folder for the differences from MATLAB.
 
 from __future__ import annotations
 
+from .benchmark import benchmark_point_scores
 from .aicc import get_nparams, getAICc, spatialWaveAICcAdjustment, spatialWaveErrorStructure
 from .doubling import getDoublingTimeCurve
 from .errors import SpatialWaveError, SpatialWaveWarning, lastwarn, spatialWaveWarning
