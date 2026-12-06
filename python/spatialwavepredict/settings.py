@@ -54,7 +54,7 @@ _DEFAULTS = dict(
 
 
 def spatialWaveFitRevision():
-    """Name of the revision of the fitting layer: ``'SW-12'``.
+    """Name of the revision of the fitting layer: ``'SW-13'``.
 
     Port of ``spatialWaveFitRevision.m``. It is saved with every fit
     (variable ``fitRevision``) and changes only when a revision changes what
@@ -63,9 +63,11 @@ def spatialWaveFitRevision():
     variance for every ``dist1``. The fitted parameters of a candidate do not
     change; its AICc does, and with it close rankings and ensemble weights. A
     fit saved with ``'SW-2'`` holds the earlier AICc and is fitted again by
-    the rolling forecast.
+    the rolling forecast. ``'SW-13'`` (December 2026): the generalized Richards
+    model (flag1 = 2) is ``r C^p (1 - (C/K)^a)``; fits with another flag1 do
+    not change.
     """
-    return "SW-12"
+    return "SW-13"
 
 
 def options_fit_settings_sw():

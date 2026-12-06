@@ -436,3 +436,39 @@ def test_same_curve_models():
     assert sw.spatialWaveSameCurveModels([a, c]).shape == (0, 2)
     np.testing.assert_array_equal(sw.spatialWaveSameCurveModels([a, c], 0.02), [[1, 2]])
     assert sw.spatialWaveSameCurveModels([a]).shape == (0, 2)
+
+
+# <============================================================================>
+# <========== generalized Richards, r C^p (1 - (C/K)^a) (SW-13) ===============>
+# <============================================================================>
+def _grm_problem(flag1):
+    t = np.arange(40.0)
+    y = sw.simulateSpatialWave(t, 4.0, 1, 0, 0, 2, 1, 0.8, 0.9, 1.8, 3000.0, 0.3)[2]
+    S = sw.spatialWaveFitSettings(dict(rngSeed=None))
+    LB, UB, isLog, z0 = sw.spatialWaveSearchSpace(y, flag1, 0, S)
+    context = Struct(
+        timevect=t, ydata=y, I0=y[0], npatches=1, onset_fixed=0, onset_thr=0.0, flag1=flag1, typedecline1=1, method1=0,
+        odeOptions=sw.spatialWaveOdeOptions(),
+    )  # fmt: skip
+    return Struct(y=y, S=S, LB=LB, UB=UB, isLog=isLog, z0=z0, context=context)
+
+
+def test_richards_fit_has_the_same_objective_under_generalized_richards():
+    # Richards is the generalized Richards model with p = 1: the same parameters give the same objective
+    q = _grm_problem(4)
+    P, fval, info = sw.fitSpatialWaveModel(q.context, q.z0, q.LB, q.UB, q.isLog, None, 4, q.S)
+    assert info.success and P[1] == 1
+    assert sw.spatialWaveObjective(P, _grm_problem(2).context)[0] == pytest.approx(fval, rel=1e-12)
+
+
+@pytest.mark.slow
+def test_fit_recovers_a_noise_free_generalized_richards_curve():
+    q = _grm_problem(2)
+    P, fval, info = sw.fitSpatialWaveModel(q.context, q.z0, q.LB, q.UB, q.isLog, None, 8, q.S)
+    assert info.success
+    np.testing.assert_allclose(P[:4], [0.8, 0.9, 1.8, 3000.0], rtol=1e-3)
+    assert fval < 1e-9 * np.sum(q.y**2)
+    # the Richards and generalized logistic models are special cases and cannot reproduce this curve
+    for flag1 in (4, 1):
+        q = _grm_problem(flag1)
+        assert sw.fitSpatialWaveModel(q.context, q.z0, q.LB, q.UB, q.isLog, None, 4, q.S)[1] > 1e-4 * np.sum(q.y**2)

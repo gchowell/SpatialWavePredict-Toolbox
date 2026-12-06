@@ -28,7 +28,7 @@ def _rhs(x, r, p, a, Ks, flag1, mask):
         elif flag1 == 1:
             dx[j] = r * xj**p * (1 - xj / Kj)
         elif flag1 == 2:
-            dx[j] = r * xj**p * np.maximum(1 - xj / Kj, 0.0) ** a
+            dx[j] = r * xj**p * (1 - (xj / Kj) ** a)
         elif flag1 == 3:
             dx[j] = r * xj * (1 - xj / Kj)
         elif flag1 == 4:

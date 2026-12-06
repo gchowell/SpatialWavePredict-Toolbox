@@ -12,5 +12,9 @@ function revision = spatialWaveFitRevision()
 %   it the ranking of close candidates, the weights of the ensemble and the
 %   largest candidate a short series allows. A fit saved with 'SW-2' holds
 %   the earlier AICc, so spatialWaveRollingForecast.m fits it again.
-revision = 'SW-12';
+%
+%   'SW-13' (December 2026). The generalized Richards model (flag1 = 2) is
+%   r*C^p*(1-(C/K)^a), with the exponent on C/K (modifiedLogisticGrowthPatch.m).
+%   Fits with flag1 = 2 change; fits with any other flag1 do not.
+revision = 'SW-13';
 end

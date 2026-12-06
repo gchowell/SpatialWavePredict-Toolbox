@@ -20,7 +20,7 @@ def test_kernels_have_the_six_expressions():
     expected = {
         0: r * x**p,
         1: r * x**p * (1 - x / K),
-        2: r * x**p * (1 - x / K) ** a,
+        2: r * x**p * (1 - (x / K) ** a),
         3: r * x * (1 - x / K),
         4: r * x * (1 - (x / K) ** a),
         5: r * x * math.log(K / x),
@@ -344,10 +344,42 @@ def test_extension_is_not_applied_where_it_has_no_meaning(fit):
     assert np.array_equal(x, sw.simulateSpatialWave(np.arange(0, 61.0), *fit)[1])
 
 
-def test_generalized_richards_stays_real_at_saturation():
-    # (1 - C/K)^a with a fractional a: the solver may probe C > K once the curve has saturated
-    _, x, totinc, _, _ = sw.simulateSpatialWave(np.arange(0, 400.0), 5, 1, 0, 0, 2, 1, 0.9, 0.95, 0.5, 300, 0.3)
-    assert np.all(np.isfinite(x)) and x[-1, 0] == pytest.approx(300, rel=1e-6) and np.all(totinc > -1e-6)
+# Generalized Richards, r C^p (1 - (C/K)^a): the exponent a is on C/K (revision SW-13), as in GrowthPredict
+
+
+@pytest.mark.parametrize("a", [0.5, 1.7])
+def test_generalized_richards_saturates_at_K(a):
+    # the curve rises to K and stays there; with the exponent on C/K nothing is complex for a fractional a
+    _, x, totinc, _, _ = sw.simulateSpatialWave(np.arange(0, 400.0), 5, 1, 0, 0, 2, 1, 0.9, 0.95, a, 300, 0.3)
+    assert np.all(np.isfinite(x)) and np.all(np.diff(x[:, 0]) > -1e-6) and x[:, 0].max() <= 300 * (1 + 1e-6)
+    assert x[-1, 0] == pytest.approx(300, rel=1e-6) and np.all(totinc > -1e-6)
+
+
+@pytest.mark.parametrize("npatches, thr", [(1, 0), (3, 400)])
+@pytest.mark.parametrize("a", [0.4, 1.0, 2.5])
+def test_generalized_richards_reduces_to_richards_at_p_1(a, npatches, thr):
+    grm = sw.simulateSpatialWave(T, 5, npatches, 0, thr, 2, 1, 0.3, 1.0, a, 2000, 0.4)
+    rich = sw.simulateSpatialWave(T, 5, npatches, 0, thr, 4, 1, 0.3, 1.0, a, 2000, 0.4)
+    assert np.allclose(grm[1], rich[1], rtol=1e-8, atol=1e-8) and np.allclose(grm[2], rich[2], rtol=1e-8, atol=1e-8)
+
+
+@pytest.mark.parametrize("npatches, thr", [(1, 0), (3, 400)])
+@pytest.mark.parametrize("p", [0.6, 0.85, 1.0])
+def test_generalized_richards_reduces_to_generalized_logistic_at_a_1(p, npatches, thr):
+    grm = sw.simulateSpatialWave(T, 5, npatches, 0, thr, 2, 1, 0.6, p, 1.0, 2000, 0.4)
+    glm = sw.simulateSpatialWave(T, 5, npatches, 0, thr, 1, 1, 0.6, p, 1.0, 2000, 0.4)
+    assert np.allclose(grm[1], glm[1], rtol=1e-8, atol=1e-8) and np.allclose(grm[2], glm[2], rtol=1e-8, atol=1e-8)
+
+
+@pytest.mark.parametrize("r, p, a, K", [(0.9, 0.9, 0.5, 300.0), (0.7, 0.8, 1.7, 4000.0), (1.2, 0.65, 4.0, 900.0)])
+def test_generalized_richards_matches_an_independent_solution(r, p, a, K):
+    from scipy.integrate import solve_ivp
+
+    t = np.arange(0, 121.0)
+    x = sw.simulateSpatialWave(t, 5, 1, 0, 0, 2, 1, r, p, a, K, 0.3)[1][:, 0]
+    ref = solve_ivp(lambda _, c: r * c**p * (1 - (c / K) ** a), (0, 120), [5.0], t_eval=t, method="Radau",
+                    rtol=1e-11, atol=1e-11).y[0]  # fmt: skip
+    assert np.allclose(x, ref, rtol=2e-6, atol=1e-6)
 
 
 # ---- input checks ------------------------------------------------------------------

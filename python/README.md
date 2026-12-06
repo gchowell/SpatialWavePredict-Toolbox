@@ -172,7 +172,6 @@ The drivers also return their results. `Run_SW_subepidemicFramework` returns a l
 - **Random numbers.** The seeded stream is a Mersenne Twister as in MATLAB, but NumPy turns it into start points, normal, Poisson and negative binomial variates differently. A seeded Python run repeats itself, not the MATLAB run with the same seed: bootstrap intervals and forecast scores differ between the languages as they do between two seeds.
 - **Optimizer.** MATLAB runs `fmincon` from each start point of a `MultiStart`; the port runs SciPy's SLSQP in the same unit coordinates, on the same scaled objective, with the same finite-difference step, from start points drawn the same way, and the same Nelder-Mead polish when the gradient at the solution is large. The surface of a wave model has several local minima, and the two programs can end in different ones. In the quick start the port found the four models of the MATLAB figure and one better minimum (see below).
 - **ODE solver.** MATLAB integrates all sub-epidemics together with `ode15s` and restarts at each threshold crossing. The sub-epidemics are coupled only through the time of that crossing, so the port integrates them one at a time with LSODA (`scipy.integrate.odeint`) at the same tolerances (1e-8 relative, 1e-10 absolute) and locates each crossing to that tolerance. Trajectories agree with an event-driven solve of the coupled system to about 5e-7 relative (`tests/test_model.py`).
-- **Generalized Richards model (`flag1 = 2`).** `(1 - C/K)^a` is complex for `C > K` and a fractional `a`. The port sets growth to zero there, so a saturated curve stays at `K`.
 - **Parallel use** is off by default, as explained above.
 - **Search results.** `fittingModifiedLogisticFunctionPatchABC` returns a seventh output, `search`, with what the MATLAB function leaves in its saved workspace (fit diagnostics of every candidate, relative likelihoods, bounds, the fitted series).
 - **`getData` and the forecast with a horizon of 0.** With `getperformance = 1` and `forecastingperiod = 0` the MATLAB function stops on an empty index; the port returns the calibration results and empty scores.
@@ -197,7 +196,7 @@ The tests include ports of the MATLAB test folder: `spatialWaveSelfCheck` (45 ch
 
 No MATLAB was available where the port was written. The comparison rests on the numbers the repository shows for the quick start.
 
-The figure and the values below are those of revision SW-12 (figures of 2026-12-05). Before that revision the AICc of the same four models was 1343.27, 1345.32, 1346.88 and 1353.92.
+The figure and the values below are those of revision SW-12 (figures of 2026-12-05); revision SW-13 changes only fits with `flag1 = 2`, which the quick start does not use. Before that revision the AICc of the same four models was 1343.27, 1345.32, 1346.88 and 1353.92.
 
 - **Data checks.** The two README values hold: the flat baseline is 23,802.14 cases per day and its MAE over the 30 days after May 11 is 2,956.69.
 - **Ranked models.** The four models of [`docs/images/rankings.png`](../docs/images/rankings.png) are in the Python search with the same number of active sub-epidemics, onset threshold and AICc, to every digit the figure prints:

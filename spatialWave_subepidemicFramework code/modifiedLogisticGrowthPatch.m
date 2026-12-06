@@ -21,6 +21,13 @@ function dx=modifiedLogisticGrowthPatch(t,x,r,p,a,Ks,flag1,activeMask)
 %   every later sub-epidemic was damped by a clock it had no part in, and K
 %   and q had no effect on the curve.
 %
+%   Generalized Richards (flag1 = 2) is r*x^p*(1-(x/K_j)^a) since revision
+%   SW-13 (December 2026), as in GrowthPredict: the exponent a is on x/K. With
+%   p = 1 it is the Richards model (flag1 = 4), and with a = 1 the generalized
+%   logistic model (flag1 = 1). Until then it was r*x^p*(1-x/K_j)^a, with the
+%   exponent on the whole bracket: a different curve, which is not the Richards
+%   model at p = 1 and is complex for x > K_j with a fractional a.
+%
 %   The earlier 11-argument call is rejected. Use simulateSpatialWave.m.
 %
 %   See also simulateSpatialWave, spatialWaveSizes
@@ -45,8 +52,8 @@ switch flag1
         dx(j)=r*xj.^p;
     case 1 % generalized logistic
         dx(j)=r*(xj.^p).*(1-xj./Kj);
-    case 2 % generalized Richards (existing expression retained)
-        dx(j)=r*(xj.^p).*(1-xj./Kj).^a;
+    case 2 % generalized Richards
+        dx(j)=r*(xj.^p).*(1-(xj./Kj).^a);
     case 3 % logistic
         dx(j)=r*xj.*(1-xj./Kj);
     case 4 % Richards
