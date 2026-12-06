@@ -31,6 +31,7 @@ global smoothfactor1 calibrationperiod1
 % Revision SW-1: the error structure that goes with the estimation method,
 % as in the fit driver, so the file names below match those of the fit.
 dist1=spatialWaveErrorStructure(method1,dist1);
+labels=spatialWaveCriterionLabels(method1);
 
 
 % <============================================================================>
@@ -151,7 +152,7 @@ for run_id=-1
         set(line1,'LineWidth',2)
         
         xlabel('Rank among selected refits')
-        ylabel('AICc')
+        ylabel(labels.score_title)
         set(gca,'FontSize', 24);
         set(gcf,'color','white')
         
@@ -163,7 +164,7 @@ for run_id=-1
         set(line1,'LineWidth',2)
         
         xlabel('Rank among selected refits')
-        ylabel('Relative likelihood')
+        ylabel(labels.support_title)
         set(gca,'FontSize', 24);
         set(gcf,'color','white')
         
@@ -177,7 +178,7 @@ for run_id=-1
         set(line1,'LineWidth',2)
         
         xlabel('Rank among selected refits')
-        ylabel('Evidence ratio')
+        ylabel(labels.ratio_title)
         set(gca,'FontSize', 24);
         set(gcf,'color','white')
         
@@ -287,7 +288,7 @@ for run_id=-1
         set(gcf,'color','white')
         
         
-        title(strcat(num2ordinal(index1),{' '},' Selected Refit; AICc=',num2str(AICc_best,6)))
+        title(strcat(num2ordinal(index1),{' '},' Selected Refit; ',labels.score_title,'=',num2str(AICc_best,6)))
         
         legend(strcat('Sub-epidemics=',num2str(npatches),'; C_{thr}=',num2str(onset_thr)))
         
@@ -348,8 +349,7 @@ end
 
 performanceTop=[topmodels1' RMSES(topmodels1,4) relativelik_i(topmodels1)];
 
-T = array2table(performanceTop);
-T.Properties.VariableNames(1:3) = {'i_th-ranked model','AICc','RelativeLikelihood'};
-writetable(T,strcat('./output/AICc-topRanked-',spatialWaveOutputTag(),'onsetfixed-',num2str(onset_fixed),'-typedecline-',num2str(sum(typedecline2)),'-flag1-',num2str(flag1(1)),'-method-',num2str(method1),'-dist-',num2str(dist1),'-',cadtemporal,'-',caddisease,'-',datatype,'-',cadregion,'-area-',num2str(outbreakx),'-',caddate1,'.csv'))
+T=spatialWaveRankingTable(performanceTop,finalRanking.fits(topmodels1),method1);
+writetable(T,strcat('./output/',labels.score,'-topRanked-',spatialWaveOutputTag(),'onsetfixed-',num2str(onset_fixed),'-typedecline-',num2str(sum(typedecline2)),'-flag1-',num2str(flag1(1)),'-method-',num2str(method1),'-dist-',num2str(dist1),'-',cadtemporal,'-',caddisease,'-',datatype,'-',cadregion,'-area-',num2str(outbreakx),'-',caddate1,'.csv'))
 
 

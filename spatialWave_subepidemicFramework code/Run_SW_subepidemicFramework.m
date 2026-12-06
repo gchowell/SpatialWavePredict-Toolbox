@@ -65,6 +65,7 @@ end
 % the same in the fit and in the plotting and forecast scripts, and a check
 % of all settings before anything is fitted.
 dist1=spatialWaveErrorStructure(method1,dist1);
+labels=spatialWaveCriterionLabels(method1);
 % Revision SW-5: the day-of-week adjustment is for daily data.
 weekdayCheck=spatialWaveFitSettings();
 if weekdayCheck.weekdayAdjustment && DT_INP~=1
@@ -442,7 +443,7 @@ for outbreak1=outbreakx
         set(line1,'LineWidth',2)
 
         xlabel('Rank among selected refits')
-        ylabel('AICc')
+        ylabel(labels.score_title)
         set(gca,'FontSize', 24);
         set(gcf,'color','white')
 
@@ -454,7 +455,7 @@ for outbreak1=outbreakx
         set(line1,'LineWidth',2)
 
         xlabel('Rank among selected refits')
-        ylabel('Relative likelihood')
+        ylabel(labels.support_title)
         set(gca,'FontSize', 24);
         set(gcf,'color','white')
 
@@ -470,7 +471,7 @@ for outbreak1=outbreakx
         set(line1,'LineWidth',2)
 
         xlabel('Rank among selected refits')
-        ylabel('Evidence ratio')
+        ylabel(labels.ratio_title)
         set(gca,'FontSize', 24);
         set(gcf,'color','white')
 

@@ -29,4 +29,10 @@ if ~all(isfield(ranking,required)) || ranking.schemaVersion~=2 || ...
         any(~isfinite(ranking.RMSES(:,4)))
     error('SpatialWave:InvalidFinalFitRanking','Invalid or incomplete accepted-fit manifest.');
 end
+% Python MAT files can store this count as an integer. Keep rank vectors and
+% score tables in double precision when forming 1:numModels.
+ranking.numModels=double(ranking.numModels);
+labels=spatialWaveCriterionLabels(ranking.fits{1}.method);
+ranking.ranking_criterion=labels.score;
+ranking.ranking_score=ranking.RMSES(:,4);
 end

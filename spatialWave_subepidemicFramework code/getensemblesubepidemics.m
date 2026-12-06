@@ -1,5 +1,5 @@
 
-function [RMSECS_model1 MSECS_model1 MAECS_model1  PICS_model1 MISCS_model1 WISC RMSEFS_model1 MSEFS_model1 MAEFS_model1 PIFS_model1 MISFS_model1 WISFS forecast1 quantilesc quantilesf]=getensemblesubepidemics(cumulative1,cadfilename1,datevecfirst1,npatches_fixed,onset_fixed,typedecline2,smoothfactor1,outbreakx,cadregion,caddate1,caddisease,datatype,flag1,method1,dist1,calibrationperiod1,topmodels1,forecastingperiod,getperformance,weight_type1,WISC_hash,WISF_hash,printscreen1,ensemblePanelGrid)
+function [RMSECS_model1 MSECS_model1 MAECS_model1  PICS_model1 MISCS_model1 WISC RMSEFS_model1 MSEFS_model1 MAEFS_model1 PIFS_model1 MISFS_model1 WISFS forecast1 quantilesc quantilesf pointForecast]=getensemblesubepidemics(cumulative1,cadfilename1,datevecfirst1,npatches_fixed,onset_fixed,typedecline2,smoothfactor1,outbreakx,cadregion,caddate1,caddisease,datatype,flag1,method1,dist1,calibrationperiod1,topmodels1,forecastingperiod,getperformance,weight_type1,WISC_hash,WISF_hash,printscreen1,ensemblePanelGrid)
 
 %load(strcat('./output/ABC-ensem-npatchesfixed-',num2str(npatches_fixed),'-onsetfixed-',num2str(onset_fixed),'-smoothing-',num2str(smoothfactor1),'-',cadfilename1,'-flag1-',num2str(flag1(1)),'-flag1-',num2str(flag1(2)),'-method-',num2str(method1),'-dist-',num2str(dist1),'-calibrationperiod-',num2str(calibrationperiod1),'.mat'),'-mat')
 finalRanking=loadSpatialWaveFinalRanking(strcat('./output/ABC-original-npatchesfixed-',num2str(npatches_fixed),'-onsetfixed-',num2str(onset_fixed),'-typedecline-',num2str(sum(typedecline2)),'-smoothing-',num2str(smoothfactor1),'-',cadfilename1,'-flag1-',num2str(flag1(1)),'-method-',num2str(method1),'-dist-',num2str(dist1),'-calibrationperiod-',num2str(calibrationperiod1),'.mat'));
@@ -12,20 +12,12 @@ end
 
 %topmodels1=1:2;
 
-% Weights of the member models (spatialWaveEnsembleWeights.m): -1 equal,
-% 0 and 1 Akaike weights, 2 inverse WISC, 3 inverse WISF, in the order of
-% topmodels1. Revision SW-10: code 0 used to be (1/AICc)/sum(1/AICc), which is
-% not a weight; it now gives Akaike weights and warns. The scores of codes 2
-% and 3 are read only for the code that uses them and must be finite and
-% positive.
-scoresC=[];
-scoresF=[];
-if weight_type1==2
-    scoresC=WISC_hash(topmodels1);
-elseif weight_type1==3
-    scoresF=WISF_hash(topmodels1);
-end
-weights1=spatialWaveEnsembleWeights(weight_type1,RMSES,topmodels1,scoresC,scoresF);
+% Calibration WIS uses only the observations available at this origin.
+weight_type1 = ensembleWeightRule(weight_type1);
+calibrationWIS = NaN(size(topmodels1));
+if ~isempty(WISC_hash), calibrationWIS = WISC_hash(topmodels1); end
+aicc = RMSES(topmodels1,4);
+weights1 = spatialWaveEnsembleWeights(weight_type1,RMSES,topmodels1,calibrationWIS);
 
 % weight_type1
 % weights1
@@ -82,7 +74,10 @@ for modelIdx=1:numel(topmodels1)
 
     M2=length(curvesforecasts2(1,:));
 
-    if weights1(modelIdx)>0 && M1>0 && M2>0
+    if weights1(modelIdx)>0 && (M1==0 || M2==0)
+        error('SpatialWave:EnsembleEmpty','A positive-weight member has no forecast curves.');
+    end
+    if weights1(modelIdx)>0
         ensCurves1=[ensCurves1 curvesforecasts1];
         ensWeights1=[ensWeights1 repmat(weights1(modelIdx)/M1,1,M1)];
 
@@ -133,6 +128,12 @@ dates1=datestr(datenumIni:DT:datenumEnd,'mm-dd');
 % store forecast curves
 forecast1=[ensMedian ensLimits(:,3) ensLimits(:,1)];
 
+modelMedian = spatialWaveWeightedQuantile(curvesforecasts1,0.5,ensWeights1);
+pointForecast = [];
+if nargout >= 16 && getperformance && forecastingperiod>0
+    rows = size(data1,1)+(1:forecastingperiod);
+    pointForecast = modelMedian(rows);
+end
 [quantilesc,quantilesf]=computeQuantiles(data1,curvesforecasts2,forecastingperiod,ensWeights2);
 
  % Exporting the quantile forecasts
@@ -144,6 +145,7 @@ forecast1=[ensMedian ensLimits(:,3) ensLimits(:,1)];
         
  % Saving the results 
  writetable(combinedQuantilesTable,strcat('./output/quantile-Ensemble(',num2str(topmodels1(end)),')-',spatialWaveOutputTag(),'onsetfixed-',num2str(onset_fixed),'-typedecline-',num2str(sum(typedecline2)),'-flag1-',num2str(flag1(1)),'-method-',num2str(method1),'-dist-',num2str(dist1),'-horizon-',num2str(forecastingperiod),'-weight_type-',num2str(weight_type1),'-',cadtemporal,'-',caddisease,'-',datatype,'-',cadregion,'-area-',num2str(outbreakx),'-',caddate1,'.csv'))
+writeEnsembleWeights(strcat('./output/ensemble-weights(',num2str(topmodels1(end)),')-',spatialWaveOutputTag(),'onsetfixed-',num2str(onset_fixed),'-typedecline-',num2str(sum(typedecline2)),'-flag1-',num2str(flag1(1)),'-method-',num2str(method1),'-dist-',num2str(dist1),'-horizon-',num2str(forecastingperiod),'-weight_type-',num2str(weight_type1),'-',cadtemporal,'-',caddisease,'-',datatype,'-',cadregion,'-area-',num2str(outbreakx),'-',caddate1,'.csv'),topmodels1,weight_type1,weights1,aicc,calibrationWIS,method1);
 
 
 
@@ -338,6 +340,7 @@ if getperformance
 
     T = array2table(forecastdata);
     T.Properties.VariableNames(1:7) = {'year','month','day','data','median','LB','UB'};
+    T = addForecastMedians(T,modelMedian,true);
 
     writetable(T,strcat('./output/Ensemble(',num2str(topmodels1(end)),')-',spatialWaveOutputTag(),'onsetfixed-',num2str(onset_fixed),'-typedecline-',num2str(sum(typedecline2)),'-flag1-',num2str(flag1(1)),'-method-',num2str(method1),'-dist-',num2str(dist1),'-horizon-',num2str(forecastingperiod),'-weight_type-',num2str(weight_type1),'-',cadtemporal,'-',caddisease,'-',datatype,'-',cadregion,'-area-',num2str(outbreakx),'-',caddate1,'.csv'))
 
@@ -365,6 +368,7 @@ else
 
     T = array2table(forecastdata);
     T.Properties.VariableNames(1:6) = {'month','day','data','median','LB','UB'};
+    T = addForecastMedians(T,modelMedian,true);
 
     writetable(T,strcat('./output/Ensemble(',num2str(topmodels1(end)),')-',spatialWaveOutputTag(),'onsetfixed-',num2str(onset_fixed),'-typedecline-',num2str(sum(typedecline2)),'-flag1-',num2str(flag1(1)),'-method-',num2str(method1),'-dist-',num2str(dist1),'-horizon-',num2str(forecastingperiod),'-weight_type-',num2str(weight_type1),'-',cadtemporal,'-',caddisease,'-',datatype,'-',cadregion,'-area-',num2str(outbreakx),'-',caddate1,'.csv'))
 

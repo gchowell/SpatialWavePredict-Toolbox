@@ -28,6 +28,7 @@ global method1 dist1 factor1 smoothfactor1 calibrationperiod1
 % Revision SW-1: the error structure that goes with the estimation method,
 % as in the fit driver, so the file names below match those of the fit.
 dist1=spatialWaveErrorStructure(method1,dist1);
+labels=spatialWaveCriterionLabels(method1);
 
 % <============================================================================>
 % <================================ Dataset ======================================>
@@ -712,7 +713,7 @@ set(gcf,'color','white')
 performance=[topmodels1' MAECSS(:,4) MSECSS(:,4) PICSS(:,4) WISCSS(:,4) AICc_rank1(:,2) relativelik_rank1(:,2)];
 
 T = array2table(performance);
-T.Properties.VariableNames(1:7) = {'i_th-ranked model','MAE','MSE','Coverage 95%PI','WIS','AICc','RelativeLikelihood'};
+T.Properties.VariableNames(1:7) = {'i_th-ranked model','MAE','MSE','Coverage 95%PI','WIS',labels.score,labels.support};
 writetable(T,strcat('./output/performance-calibration-topRanked-',spatialWaveOutputTag(),'onsetfixed-',num2str(onset_fixed),'-typedecline-',num2str(sum(typedecline2)),'-flag1-',num2str(flag1(1)),'-method-',num2str(method1),'-dist-',num2str(dist1),'-',cadtemporal,'-',caddisease,'-',datatype,'-',cadregion,'-area-',num2str(outbreakx),'-',caddate1,'.csv'))
 
 % <============================================================================>

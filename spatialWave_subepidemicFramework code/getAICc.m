@@ -14,7 +14,8 @@ function [AICc,part1,part2,numparams,nEff]=getAICc(method1,dist1,npatches,flag1,
 %               Omitted or empty: 0.
 %
 %   AICc = part1 + part2
-%     part1 = -2 log L of the informative points (complete likelihood)
+%     part1 = -2 log L of the informative points for likelihood methods
+%           or twice the adjusted Pearson statistic for method 2
 %         method1 = 0        nEff*log(S/nEff) + nEff*log(2*pi) + nEff   (Gaussian, variance S/nEff)
 %         method1 = 6        2*nEff*log(2*S/nEff) + 2*nEff              (Laplace, scale S/nEff)
 %         method1 = 1,3,4,5  2*S                                         (Poisson, negative binomial)
@@ -52,7 +53,7 @@ function [AICc,part1,part2,numparams,nEff]=getAICc(method1,dist1,npatches,flag1,
 %   first-point term, which depends on alpha), so close rankings can change.
 %   A candidate needs one more data point than before.
 %
-%   part1 is now -2 log L for every method: for method1 = 6 the term 2*nEff
+%   part1 is now -2 log L for every likelihood method: for method1 = 6 the term 2*nEff
 %   moved from part2 to part1.
 %
 %   method1 = 2 (Pearson chi-squared) is not a likelihood. Its value is

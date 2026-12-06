@@ -45,7 +45,7 @@ k=get_nparams(method1,dist1,npatches,flag1,1,onset_fixed);
 % not count, so n-1 points carry information (getAICc.m).
 if n-1<=k+1
     error('SpatialWave:UnsupportedFinalFitAICc', ...
-        'Cannot report final-fit AICc with n=%d and k=%d; n must exceed k+2 (the first point does not count).',n,k);
+        'Cannot report the final ranking score with n=%d and k=%d; n must exceed k+2 (the first point does not count).',n,k);
 end
 if sum(bestfit)==0
     error('SpatialWave:InvalidAcceptedCurve', ...
@@ -58,11 +58,15 @@ if ~isscalar(fval) || ~isreal(fval) || ~isfinite(fval)
 end
 % Revision SW-12: complete likelihood of the points after the first. The first
 % fitted value is read from the curve that was scored.
+if method1==2 && any(scoringCurve(:)<=0)
+    warning('SpatialWave:InvalidPearsonDenominator', ...
+        'This ranked curve has a nonpositive Pearson denominator. Its score and weight are unreliable.');
+end
 fvalAdjust=spatialWaveAICcAdjustment(method1,target,scoringCurve(1),P(end-1),P(end));
 [AICc,part1,part2,kAICc]=getAICc(method1,dist1,npatches,flag1,1,fval,n,onset_fixed,fvalAdjust);
 if k~=kAICc || ~isscalar(AICc) || ~isreal(AICc) || ~isfinite(AICc)
     error('SpatialWave:InvalidAcceptedAICc', ...
-        'The accepted curve must produce a finite real AICc with a consistent parameter count.');
+        'The accepted curve must produce a finite real ranking score with a consistent parameter count.');
 end
 fit=struct('schemaVersion',2,'parameters',P,'initialParameters',Pstart, ...
     'modelSpec',[npatches onset_thr typedecline1],'patchCap',patchCap, ...
@@ -76,4 +80,9 @@ fit=struct('schemaVersion',2,'parameters',P,'initialParameters',Pstart, ...
     'searchRank',searchRank,'searchAICc',searchAICc, ...
     'searchRelativeLikelihood',searchRelativeLikelihood, ...
     'rank',NaN,'relativeLikelihood',NaN);
+labels=spatialWaveCriterionLabels(method1);
+fit.ranking_criterion=labels.score;
+fit.ranking_score=AICc;
+fit.(labels.fit_term)=part1;
+fit.complexity_penalty=part2;
 end

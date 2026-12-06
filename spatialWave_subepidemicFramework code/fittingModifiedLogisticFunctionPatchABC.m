@@ -6,10 +6,10 @@ function [RMSES,PS,npatches,onset_thr,typedecline1,P]=fittingModifiedLogisticFun
     datafilename1,data1,DT,epidemic_period,M,flagX,typedecline2,numstartpoints)
 %FITTINGMODIFIEDLOGISTICFUNCTIONPATCHABC Search over the candidate spatial wave models.
 %   Fits every candidate (number of sub-epidemics, onset threshold, decline
-%   family) and ranks the fits by AICc.
+%   family) and ranks the fits by AICc or the penalized Pearson score (method 2).
 %
 %   RMSES  one row per fitted candidate, best first:
-%          [active sub-epidemics, C_thr, decline family, AICc]
+%          [active sub-epidemics, C_thr, decline family, ranking score]
 %   PS     the fitted parameters of each row, [r p a K q alpha d]
 %
 %   Revision SW-2. Every candidate is fitted by fitSpatialWaveModel.m: only
@@ -173,7 +173,7 @@ for npatches2 = npatchess
         candidatesTooLarge(end+1,:)=[configuredNpatches kCandidate length(ydata)]; %#ok<AGROW>
         warning('SpatialWave:CandidateTooLarge', ...
             ['Models with %d sub-epidemic(s) have %d parameters, too many for the %d data points ', ...
-             '(AICc needs more than %d: the first point is fixed and does not count). ', ...
+             '(The ranking penalty needs more than %d: the first point is fixed and does not count). ', ...
              'They are left out of the search.'], ...
             configuredNpatches,kCandidate,length(ydata),kCandidate+2);
         continue
@@ -262,7 +262,7 @@ end
 if isempty(RMSES) && ~isempty(candidatesTooLarge) && isempty(fitDiagnostics)
     error('SpatialWave:TooFewDataPoints', ...
         ['No model can be ranked: the series has %d data points and the smallest model has %d parameters. ', ...
-         'AICc needs more data points than parameters plus two (the first point is fixed and does not count).'], ...
+         'The ranking penalty needs more data points than parameters plus two (the first point is fixed and does not count).'], ...
         length(ydata),min(candidatesTooLarge(:,2)));
 end
 if isempty(RMSES)
