@@ -109,7 +109,7 @@ check(strcmp(warningId,'SpatialWave:WeightCodeZero'),'code 0 warns');
 check(isempty(warningId),'code 1 does not warn');
 score=[2;4;4;8];
 check(maxdiff(spatialWaveEnsembleWeights(2,RMSES,1:4,score,[]),[4;2;2;1]/9)<1e-12,'code 2: proportional to 1/WISC');
-check(maxdiff(spatialWaveEnsembleWeights(3,RMSES,1:4,[],score),[4;2;2;1]/9)<1e-12,'code 3: proportional to 1/WISF');
+check(maxdiff(spatialWaveEnsembleWeights(3,RMSES,1:4,score,[]),exp(-score/4)/sum(exp(-score/4)))<1e-12,'code 3: softmax calibration WIS');
 check(fails(@() spatialWaveEnsembleWeights(2,RMSES,1:4,[2;0;4;8],[]),'SpatialWave:EnsembleWeights'),'code 2: a score of 0 is an error (scoring off)');
 check(fails(@() spatialWaveEnsembleWeights(2,RMSES,1:4,[2;NaN;4;8],[]),'SpatialWave:EnsembleWeights'),'code 2: a NaN score is an error');
 check(fails(@() spatialWaveEnsembleWeights(2,RMSES,1:4,[2;4;8],[]),'SpatialWave:EnsembleWeights'),'code 2: one score per member');
