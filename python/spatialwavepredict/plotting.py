@@ -17,7 +17,7 @@ import os
 
 import numpy as np
 
-from .aicc import spatialWaveErrorStructure
+from .aicc import criterion_labels, spatialWaveErrorStructure
 from .errors import SpatialWaveError, spatialWaveWarning
 from .figures import (
     COMPONENT_COLORS,
@@ -100,7 +100,7 @@ def plotFit_SW_subepidemicFramework(
     ``SCIs-topRanked-...csv``.
 
     Returns ``performance``: one row per ranked model, ``[rank, MAE, MSE,
-    coverage of the 95% PI, WIS, AICc, relative likelihood]`` over the
+    coverage of the 95% PI, WIS, ranking score, relative support]`` over the
     calibration period.
     """
     opts = resolve_options(options, default_options)
@@ -114,6 +114,7 @@ def plotFit_SW_subepidemicFramework(
     datatype = opts.datatype
     DT = opts.DT
     method1 = opts.method1
+    labels = criterion_labels(method1)
     onset_fixed = opts.onset_fixed
     flag1 = opts.flag1
 
@@ -340,7 +341,7 @@ def plotFit_SW_subepidemicFramework(
     # <=============================================================================================>
     performance = np.column_stack([ranks, MAES, MSES, PIS, WISS, AICc_rank1[:, 1], relativelik_rank1[:, 1]])
     writetable(names.csv("performance-calibration-topRanked"), performance,
-               ["i_th-ranked model", "MAE", "MSE", "Coverage 95%PI", "WIS", "AICc", "RelativeLikelihood"])  # fmt: skip
+               ["i_th-ranked model", "MAE", "MSE", "Coverage 95%PI", "WIS", labels.score, labels.support])  # fmt: skip
 
     if plot:
         fig = plt.figure(400, figsize=(12, 10))
@@ -405,12 +406,12 @@ def plotRankings_SW_subepidemicFramework(
     Port of ``plotRankings_SW_subepidemicFramework.m``. Run
     :func:`Run_SW_subepidemicFramework` with the same options first.
 
-    Figures: 99, the AICc, relative likelihood and evidence ratio of the
+    Figures: 99, the ranking score, relative support and its inverse of the
     ranked models; 100, one panel per ranked model with the sub-epidemics of
     its accepted fit (colors), their sum (black) and the data.
 
-    File: ``AICc-topRanked-...csv`` with the columns ``i_th-ranked model``,
-    ``AICc`` and ``RelativeLikelihood``.
+    The ranking CSV is prefixed with the criterion name. It includes rank, score,
+    relative support, fit term and complexity penalty. Pearson runs also flag invalid denominators.
 
     Returns ``(AICcs, RelLik)`` of the ranked models.
     """
@@ -420,6 +421,7 @@ def plotRankings_SW_subepidemicFramework(
     names = OutputNames(opts, outbreakx, caddate1, output_dir)
 
     finalRanking = loadSpatialWaveFinalRanking(names.abc_mat())
+    labels = criterion_labels(finalRanking.fits[0].method)
     RMSES = finalRanking.RMSES
     relativelik_i = finalRanking.relativelik_i
     topmodels1 = list(range(1, min(opts.topmodelsx, finalRanking.numModels) + 1))
@@ -440,7 +442,7 @@ def plotRankings_SW_subepidemicFramework(
         ranks = np.array(topmodels1)
         fig = plt.figure(99, figsize=(15, 4.5))
         for k, (values, label) in enumerate(
-            ((AICcs, "AICc"), (RelLik, "Relative likelihood"), (1.0 / RelLik, "Evidence ratio"))
+            ((AICcs, labels.score_title), (RelLik, labels.support_title), (1.0 / RelLik, labels.ratio_title))
         ):
             ax = fig.add_subplot(1, 3, k + 1)
             ax.plot(ranks, values, "ko-", linewidth=2)
@@ -468,7 +470,7 @@ def plotRankings_SW_subepidemicFramework(
                     label="Sub-epidemics=%s; $C_{thr}$=%s" % (num2str(npatches), num2str(onset_thr)))  # fmt: skip
             ax.set_ylabel("Cases", fontsize=fs)
             ax.tick_params(labelsize=fs - 2)
-            ax.set_title("%s Selected Refit; AICc=%s" % (num2ordinal(rank), num2str(AICc_best, 6)),
+            ax.set_title("%s Selected Refit; %s=%s" % (num2ordinal(rank), labels.score_title, num2str(AICc_best, 6)),
                          fontsize=fs, fontweight="bold")  # fmt: skip
             ax.legend(fontsize=fs - 3, loc="upper left")
             if rank > len(topmodels1) - cols:
@@ -479,17 +481,24 @@ def plotRankings_SW_subepidemicFramework(
     if verbose:
         for rank in topmodels1:
             print(
-                "Ranked model %d: %d active sub-epidemic(s), C_thr = %s, decline family %d, AICc = %s, "
-                "relative likelihood = %.4g"
+                "Ranked model %d: %d active sub-epidemic(s), C_thr = %s, decline family %d, %s = %s, "
+                "%s = %.4g"
                 % (rank, RMSES[rank - 1, 0], num2str(RMSES[rank - 1, 1]), RMSES[rank - 1, 2],
-                   num2str(RMSES[rank - 1, 3], 8), relativelik_i[rank - 1])
+                   labels.score_title, num2str(RMSES[rank - 1, 3], 8), labels.support_title, relativelik_i[rank - 1])
             )  # fmt: skip
 
     # <=====================================================================================================>
     # <============================== Save file with top-ranked models' AICc metrics =======================>
     # <=====================================================================================================>
     performanceTop = np.column_stack([np.array(topmodels1, dtype=float), AICcs, RelLik])
-    writetable(names.csv("AICc-topRanked"), performanceTop, ["i_th-ranked model", "AICc", "RelativeLikelihood"])
+    fits = finalRanking.fits[:len(index)]
+    components = [(fit.AICcFitTerm, fit.AICcPenaltyTerm) for fit in fits]
+    columns = ["i_th-ranked model", labels.score, labels.support, labels.fit_term, "complexity_penalty"]
+    table = np.column_stack((performanceTop, components))
+    if finalRanking.fits[0].method == 2:
+        columns.append("pearson_denominators_valid")
+        table = np.column_stack((table, [np.all(fit.scoringCurve > 0) for fit in fits]))
+    writetable(names.csv(labels.score + "-topRanked"), table, columns)
     return AICcs, RelLik
 
 

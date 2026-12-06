@@ -56,6 +56,27 @@ def get_nparams(method1, dist1, npatches, flag1, fixI0, onset_fixed):
     return numparams
 
 
+def criterion_labels(method1):
+    """Names of the statistic and relative support actually used to rank fitted curves."""
+    if method1 == 2:
+        return Struct(
+            score="penalized_pearson_chi2",
+            support="relative_score_support",
+            fit_term="twice_adjusted_pearson_chi2",
+            score_title="Penalized Pearson chi-squared",
+            support_title="Relative score support",
+            ratio_title="Inverse relative score support",
+        )
+    return Struct(
+        score="AICc",
+        support="RelativeLikelihood",
+        fit_term="neg2_log_likelihood",
+        score_title="AICc",
+        support_title="Relative likelihood",
+        ratio_title="Evidence ratio",
+    )
+
+
 def getAICc(method1, dist1, npatches, flag1, fixI0, fval, n, onset_fixed, fvalAdjust=None):
     """Corrected Akaike information criterion of a fitted model.
 
@@ -70,7 +91,7 @@ def getAICc(method1, dist1, npatches, flag1, fixI0, fval, n, onset_fixed, fvalAd
     Returns ``(AICc, part1, part2, numparams, nEff)``. With
     ``S = fval + fvalAdjust``:
 
-    * ``part1`` is -2 log L of the informative points:
+    * For likelihood methods, ``part1`` is -2 log L of the informative points:
       ``nEff*log(S/nEff) + nEff*log(2*pi) + nEff`` for least squares (complete
       Gaussian likelihood), ``2*nEff*log(2*S/nEff) + 2*nEff`` for absolute
       deviations (Laplace) and ``2*S`` otherwise;

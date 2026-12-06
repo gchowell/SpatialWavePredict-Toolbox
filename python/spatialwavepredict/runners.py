@@ -8,7 +8,7 @@ import uuid
 
 import numpy as np
 
-from .aicc import get_nparams, spatialWaveErrorStructure
+from .aicc import criterion_labels, get_nparams, spatialWaveErrorStructure
 from .errors import SpatialWaveError, spatialWaveWarning
 from .figures import FONT_SIZE
 from .fitting import fittingModifiedLogisticFunctionPatchABC, fittingModifiedLogisticFunctionPatchMultiple
@@ -64,7 +64,7 @@ def Run_SW_subepidemicFramework(
     candidate models (:func:`fittingModifiedLogisticFunctionPatchABC`),
     scores and bootstraps the ``topmodelsx`` best ones
     (:func:`fittingModifiedLogisticFunctionPatchMultiple`) and ranks those
-    among themselves by the AICc of their accepted curves
+    among themselves by the AICc or penalized Pearson score of their accepted curves
     (:func:`finalizeSpatialWaveFits`).
 
     Files written to ``output_dir`` (names as in MATLAB):
@@ -353,6 +353,7 @@ def Run_SW_subepidemicFramework(
     PSfinal = finalRanking.PS
     relativelik_final = finalRanking.relativelik_i
     evidenceRatio = finalRanking.evidenceRatio
+    labels = criterion_labels(method1)
 
     # Display FINAL scores and likelihoods, not stale search-stage values.
     if plot:  # plot relative likelihoods of the models
@@ -360,8 +361,8 @@ def Run_SW_subepidemicFramework(
         fig.clf()
         ranks = np.arange(1, topmodelsx + 1)
         for k, (values, label) in enumerate(
-            ((RMSESfinal[:topmodelsx, 3], "AICc"), (relativelik_final[:topmodelsx], "Relative likelihood"),
-             (evidenceRatio[:topmodelsx], "Evidence ratio"))
+            ((RMSESfinal[:topmodelsx, 3], labels.score_title), (relativelik_final[:topmodelsx], labels.support_title),
+             (evidenceRatio[:topmodelsx], labels.ratio_title))
         ):  # fmt: skip
             ax = fig.add_subplot(1, 3, k + 1)
             ax.plot(ranks, values, "ko-", linewidth=2)
@@ -374,6 +375,7 @@ def Run_SW_subepidemicFramework(
     results.append(
         Struct(
             outbreakx=outbreak1, caddate1=caddate1, RMSES=RMSESfinal, PS=PSfinal, relativelik_i=relativelik_final,
+            ranking_criterion=labels.score, ranking_score=RMSESfinal[:, 3],
             evidenceRatio=evidenceRatio, topmodelsx=topmodelsx, timelags=timelags, data1=data1,
             finalRanking=finalRanking, sameCurvePairs=sameCurvePairs, search=search, searchRMSES=RMSESx,
             searchPS=PS, ranked=ranked, files=[search.file, names.finalfit_mat()] + finalFiles, rngInfo=rngInfo,

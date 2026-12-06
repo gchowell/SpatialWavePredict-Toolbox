@@ -642,8 +642,8 @@ def spatialWaveEnsembleCheck(verbose=True):
         "code 2: proportional to 1/WISC",
     )
     check(
-        _maxdiff(spatialWaveEnsembleWeights(3, RMSES, ranks, None, score), expected) < 1e-12,
-        "code 3: proportional to 1/WISF",
+        _maxdiff(spatialWaveEnsembleWeights(3, RMSES, ranks, score, None), np.exp(-score/4)/np.exp(-score/4).sum()) < 1e-12,
+        "code 3: softmax calibration WIS",
     )
     weightsError = "SpatialWave:EnsembleWeights"
     check(

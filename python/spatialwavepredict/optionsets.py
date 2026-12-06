@@ -133,15 +133,15 @@ class ForecastOptions:
     ``getperformance``     1 = score the forecast against later data, 0 = skip
     ``deletetempfiles``    1 = delete the temporary ``Forecast-*.mat`` files
     ``forecastingperiod``  forecast horizon (time units ahead)
-    ``weight_type1``       ensemble weights: -1 equal, 1 Akaike weights
+    ``weight_type1``       ensemble weights: -1 equal, 1 exponential score weights (Akaike for likelihood fits)
                            (0 is the same, with a warning), 2 inverse WIS of
-                           the calibration period
+                           the calibration period, 3 softmax calibration WIS
     """
 
     getperformance: int = 1
     deletetempfiles: int = 0
     forecastingperiod: int = 30
-    weight_type1: int = 1
+    weight_type1: int | str = 1
 
     def replace(self, **changes):
         return dataclasses.replace(self, **changes)
@@ -204,7 +204,7 @@ def options():
 
 
 def options_forecast():
-    """``options_forecast.m``: horizon 30, scored, Akaike weights."""
+    """``options_forecast.m``: horizon 30, scored, exponential ranking-score weights."""
     return ForecastOptions()
 
 

@@ -195,7 +195,9 @@ def test_ensemble_weights():
     with pytest.warns(SpatialWaveWarning, match="WeightCodeZero"):
         assert np.allclose(sw.spatialWaveEnsembleWeights(0, RMSES, ranks), w)
     assert np.allclose(sw.spatialWaveEnsembleWeights(2, RMSES, ranks, [1.0, 2.0, 4.0]), np.array([4, 2, 1]) / 7)
-    assert np.allclose(sw.spatialWaveEnsembleWeights(3, RMSES, ranks, None, [1.0, 1.0, 2.0]), np.array([2, 2, 1]) / 5)
+    expected = np.exp(-np.array([1., 2., 4.]) / 2)
+    result = sw.spatialWaveEnsembleWeights("softmax_calibration_wis", RMSES, ranks, [1., 2., 4.], [99., 2., 1.])
+    np.testing.assert_allclose(result, expected / expected.sum())
     for args in ((5, RMSES, ranks), (2, RMSES, ranks, [1.0, 2.0]), (2, RMSES, ranks, [1.0, 0.0, 2.0]), (3, RMSES, ranks)):
         with pytest.raises(SpatialWaveError) as e:
             sw.spatialWaveEnsembleWeights(*args)

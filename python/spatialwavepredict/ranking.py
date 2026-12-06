@@ -20,6 +20,7 @@ import uuid
 
 import numpy as np
 
+from .aicc import criterion_labels
 from .errors import SpatialWaveError
 from .io import from_json, load_mat, save_mat
 from .utils import Struct
@@ -179,6 +180,7 @@ def finalizeSpatialWaveFits(stagedFiles, finalFiles, rankingFile):
         PS[k, :] = fits[k].parameters
 
     finalRanking = Struct(
+        ranking_criterion=criterion_labels(fits[0].method).score, ranking_score=RMSES[:, 3],
         schemaVersion=2, fitRunId=fitRunId, rankingScope=_RANKING_SCOPE, RMSES=RMSES, PS=PS,
         relativelik_i=relativelik_i, evidenceRatio=evidenceRatio, fits=fits, sourceSelectionOrder=order + 1,
         numModels=N, DT=DT,
@@ -300,6 +302,8 @@ def loadSpatialWaveFinalRanking(searchFilename):
             "SpatialWave:InvalidFinalFitRanking", "Invalid or incomplete accepted-fit manifest."
         )
     ranking.file = filename
+    ranking.ranking_criterion = criterion_labels(ranking.fits[0].method).score
+    ranking.ranking_score = ranking.RMSES[:, 3].copy()
     return ranking
 
 

@@ -152,7 +152,7 @@ if __name__ == '__main__':
 
 ## Outputs
 
-The files have the names and columns the main README lists (`ABC-original-*.mat`, `FinalFit-original-*.mat`, `modifiedLogisticPatch-original-*-rank-k.mat`, `ranked(k)-*.csv`, `Ensemble(k)-*.csv`, `quantile-*`, `doublingTimes-*`, `AICc-topRanked-*`, `parameters-topRanked-*`, `performance-*`, `identifiability-*`, `Rt-*`, `rolling-forecast-*`, `rolling-log-*`). CSV numbers have 15 significant digits. The MAT files are in MATLAB's version 5 format and hold the variables the plotting, forecast and Rt functions read (`RMSES`, `PS`, `Phatss`, `curves`, `data1`, `P0`, `fitResult`, `fitRunId`, `fitSettings`, `bootstrapDiagnostics`, ...), not the whole workspace MATLAB saves. A fit made in one language has not been tested with the plotting functions of the other.
+The files have the names and columns the main README lists (`ABC-original-*.mat`, `FinalFit-original-*.mat`, `modifiedLogisticPatch-original-*-rank-k.mat`, `ranked(k)-*.csv`, `Ensemble(k)-*.csv`, `quantile-*`, `doublingTimes-*`, `AICc-topRanked-*` for likelihood fits or `penalized_pearson_chi2-topRanked-*` for method 2, `parameters-topRanked-*`, `performance-*`, `identifiability-*`, `Rt-*`, `rolling-forecast-*`, `rolling-log-*`). CSV numbers have 15 significant digits. The MAT files are in MATLAB's version 5 format and hold the variables the plotting, forecast and Rt functions read (`RMSES`, `PS`, `Phatss`, `curves`, `data1`, `P0`, `fitResult`, `fitRunId`, `fitSettings`, `bootstrapDiagnostics`, ...), not the whole workspace MATLAB saves. A fit made in one language has not been tested with the plotting functions of the other.
 
 For example, the first three forecast days of ranked model 1 after the quick start:
 

@@ -10,6 +10,7 @@ here through the forecast function: the flat baseline of 23,802.14 cases per
 day and its MAE of 2,956.69 over the 30 days after May 11, 2020.
 """
 
+import csv
 import glob
 import math
 import os
@@ -265,6 +266,8 @@ def test_plotRankings(small):
     csv = _files(small.out, "AICc-topRanked-*.csv")
     assert len(csv) == 1
     names, table = readtable(csv[0])
+    assert names == ["i_th-ranked model", "AICc", "RelativeLikelihood", "neg2_log_likelihood", "complexity_penalty"]
+    np.testing.assert_allclose(table[:, 1], table[:, 3] + table[:, 4])
     assert table.shape[0] == 3 and len(names) == table.shape[1]
 
 
@@ -342,8 +345,36 @@ def test_plotForecast_files_and_figures(small, small_forecast):
     names, table = readtable([f for f in _files(small.out, "ranked(1)-*horizon-30-*.csv")][0])
     assert table.shape[0] == 45 + 30
     names, by = readtable(_files(small.out, "performance-forecasting-byHorizon-*.csv")[0])
-    assert names == ["model", "horizon", "MAE", "MSE", "Coverage 95%PI", "WIS", "WIS relative to baseline"]  # as in MATLAB
-    np.testing.assert_allclose(by, small_forecast.outputs[3], rtol=1e-12)
+    assert names == ["model", "horizon", "MAE", "MSE", "Coverage 95%PI", "WIS", "WIS relative to baseline", "baseline_window", "WIS_at_lead", "WIS_through_lead",
+        "absolute_error_at_lead", "MAE_through_lead", "squared_error_at_lead", "MSE_through_lead", "coverage95_pct_at_lead", "coverage95_pct_through_lead"]
+    np.testing.assert_array_equal(by[:, 7], 7)  # daily series
+    np.testing.assert_allclose(by[:, :7], small_forecast.outputs[3], rtol=1e-12)
+    for model in np.unique(by[:, 0]):
+        group = by[by[:, 0] == model]
+        np.testing.assert_allclose(group[:, 9], group[:, 5])
+        np.testing.assert_allclose(group[:, 9], np.cumsum(group[:, 8]) / group[:, 1])
+        if model:
+            prefix = ("quantile-ranked(%d)" % model if model < 100 else
+                      "quantile-Ensemble(%d)" % (model-100))
+            quantile_file = _files(small.out, prefix + "-*.csv")[0]
+            traj_prefix = "ranked(%d)" % model if model < 100 else "Ensemble(%d)" % (model-100)
+            headers, trajectory = readtable(_files(small.out, traj_prefix + "-*horizon-30-*.csv")[0])
+            forecast = trajectory[-len(group):]
+            point = forecast[:, headers.index("point_forecast")]
+            np.testing.assert_array_equal(point, forecast[:, headers.index("model_median")])
+            assert np.all(forecast[:, headers.index("point_score_uses_model_median")] == 1)
+            error = forecast[:, headers.index("data")]-point
+            np.testing.assert_allclose(group[:, 2], np.cumsum(abs(error))/group[:, 1])
+            np.testing.assert_allclose(group[:, 3], np.cumsum(error**2)/group[:, 1])
+            _, quantile_rows = readtable(quantile_file)
+            np.testing.assert_allclose(forecast[:, headers.index("predictive_median")], quantile_rows[-len(group):, 11])
+            levels = np.array([.01,.025,.05,.10,.15,.20,.25,.30,.35,.40,.45,.50,
+                               .55,.60,.65,.70,.75,.80,.85,.90,.95,.975,.99])
+            err = small_forecast.outputs[5][small_forecast.outputs[5][:, 0] == model, 2][:, None] - quantile_rows[-len(group):]
+            independent = 2*np.mean(np.maximum(levels*err,(levels-1)*err),axis=1)
+            np.testing.assert_allclose(group[:, 8], independent, rtol=1e-10, atol=1e-10)
+        for single, running in [(10, 11), (12, 13), (14, 15)]:
+            np.testing.assert_allclose(np.cumsum(group[:, single]) / group[:, 1], group[:, running])
 
 
 def test_forecast_curves_extend_the_calibration_curves(small):
@@ -381,6 +412,18 @@ def test_ensemble_weights_change_the_ensemble(small):
     np.testing.assert_allclose(akaike[0], equal[0])
     np.testing.assert_allclose(akaike[0], wis[0])
     assert not np.allclose(akaike[1][:, 1:], equal[1][:, 1:])
+    soft = sw.plotForecast_SW_subepidemicFramework(AREA, ORIGIN, 30, "softmax_calibration_wis", **args)
+    np.testing.assert_allclose(soft[0], wis[0])
+    audit_path = _files(small.out, "ensemble-weights(3)-*weight_type-3-*.csv")[0]
+    with open(audit_path, newline="") as handle:
+        audit = list(csv.DictReader(handle))
+    assert [row["member"] for row in audit] == ["1", "2", "3"]
+    assert all(row["weight_rule"] == "softmax_calibration_wis" and row["weight_code"] == "3" for row in audit)
+    scores = np.array([float(row["calibration_wis"]) for row in audit])
+    expected = np.exp(-scores / np.median(scores))
+    weights = [float(row["weight"]) for row in audit]
+    np.testing.assert_allclose(weights, expected / expected.sum())
+    assert not np.allclose(weights, (1/scores) / sum(1/scores))
     for weight in (-1, 1, 2):
         assert len(_files(small.out, "Ensemble(2)-*horizon-30-weight_type-%d-*.csv" % weight)) == 1
 

@@ -297,6 +297,15 @@ def _accepted(method1=0, dist1=0, npatches=2, patchCap=None, P=None, shift=0.0):
     ), best  # fmt: skip
 
 
+def test_pearson_accepted_fit_uses_adjusted_statistic():
+    q, fit, curve = _accepted(method1=2, dist1=1)
+    assert np.all(curve > 0)
+    expected = 2 * np.sum((q.y[1:] - curve[1:]) ** 2 / curve[1:])
+    assert fit.ranking_criterion == "penalized_pearson_chi2"
+    assert fit.twice_adjusted_pearson_chi2 == pytest.approx(expected)
+    assert fit.ranking_score == pytest.approx(expected + fit.complexity_penalty)
+
+
 def test_accepted_fit_is_scored_from_its_curve():
     q, f, best = _accepted()
     assert f.schemaVersion == 2

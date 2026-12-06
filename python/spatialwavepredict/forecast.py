@@ -10,7 +10,9 @@ import os
 
 import numpy as np
 
-from .aicc import spatialWaveErrorStructure
+from .weight_rules import ensemble_weight_rule, write_ensemble_weights
+
+from .aicc import criterion_labels, spatialWaveErrorStructure
 from .doubling import getDoublingTimeCurve
 from .errors import SpatialWaveError, spatialWaveWarning
 from .figures import COMPONENT_COLORS, FONT_SIZE, GRAY7, date_ticks, plot_curves, series_dates, spatialWavePanelGrid
@@ -33,6 +35,7 @@ from .scores import (
     computeforecastperformance,
     computeQuantiles,
     computeWIS,
+    wis_from_quantiles,
     spatialWaveBaselineForecast,
     spatialWaveEnsembleWeights,
     spatialWaveWeightedQuantile,
@@ -42,7 +45,8 @@ from .utils import cadtemporal_of, datevec, num2ordinal, num2str, quantile
 from .weekday import spatialWaveWeekdayCurve, spatialWaveWeekdayFactors
 
 DOUBLING_NAMES = ["i_th doubling", "db mean", "db 95%CI LB", "db 95% CI UB", "prob. i_th doubling"]
-FORECAST_NAMES = ["year", "month", "day", "data", "median", "LB", "UB"]
+MEDIAN_COLUMNS = ["predictive_median", "model_median", "point_forecast", "point_score_uses_model_median"]
+FORECAST_NAMES = ["year", "month", "day", "data", "median", "LB", "UB"] + MEDIAN_COLUMNS
 
 
 # <============================================================================>
@@ -145,12 +149,13 @@ def _doubling_summary(curves1, DT, M, weights=None):
     return seq, param_doubling
 
 
-def _forecast_table(datevecfirst1, timelags, DT, observed, median, LB1, UB1):
-    """Rows ``[year, month, day, data, median, LB, UB]`` of a forecast file."""
+def _forecast_table(datevecfirst1, timelags, DT, observed, median, LB1, UB1, model_median):
+    """Dated forecast rows with prediction limits and both point-median conventions."""
     n = len(median)
     dn = series_dates(datevecfirst1, timelags, DT, n)
     ymd = np.array([datevec(v) for v in dn], dtype=float)
-    return np.column_stack([ymd, observed, median, LB1, UB1])
+    return np.column_stack([ymd, observed, median, LB1, UB1, np.maximum(median, 0),
+                            model_median, model_median, np.ones(n)])
 
 
 def _interval_panel(ax, timevect2, LB1, UB1, median, data1, timevect_end, fs):
@@ -172,11 +177,19 @@ def _interval_panel(ax, timevect2, LB1, UB1, median, data1, timevect_end, fs):
 # <============================================================================>
 
 
+def _scores_at_lead(issued, actual, point):
+    """WIS, point forecast absolute error and 95% interval coverage per target."""
+    lower, upper = issued[:, 1], issued[:, 21]
+    valid = np.isfinite(actual) & np.isfinite(lower) & np.isfinite(upper)
+    coverage = np.where(valid, 100.0 * ((actual >= lower) & (actual <= upper)), np.nan)
+    return np.column_stack((wis_from_quantiles(issued, actual), abs(actual-point), coverage))
+
+
 def getensemblesubepidemics(
     cumulative1, cadfilename1, datevecfirst1, npatches_fixed, onset_fixed, typedecline2, smoothfactor1, outbreakx,
     cadregion, caddate1, caddisease, datatype, flag1, method1, dist1, calibrationperiod1, topmodels1,
     forecastingperiod, getperformance, weight_type1, WISC_hash, WISF_hash, printscreen1, ensemblePanelGrid=None, *,
-    input_dir="./input", output_dir="./output",
+    input_dir="./input", output_dir="./output", return_point_median=False,
 ):  # fmt: skip
     """Ensemble forecast of the ranked models ``topmodels1`` and its scores.
 
@@ -195,8 +208,7 @@ def getensemblesubepidemics(
     ``Ensemble(k)-...csv``.
 
     The arguments are those of the MATLAB function; ``topmodels1`` holds the
-    ONE-BASED ranks of the members, ``WISC_hash`` and ``WISF_hash`` the scores
-    of the ranked models for the weight codes 2 and 3.
+    ONE-BASED ranks of the members, ``WISC_hash`` supplies calibration scores for codes 2 and 3.
 
     Returns ``(RMSECS, MSECS, MAECS, PICS, MISCS, WISC, RMSEFS, MSEFS, MAEFS,
     PIFS, MISFS, WISFS, forecast1, quantilesc, quantilesf)``; ``forecast1``
@@ -221,15 +233,12 @@ def getensemblesubepidemics(
     last = topmodels1[-1]
     index = np.array(topmodels1) - 1
 
-    # Weights of the member models: -1 equal, 0 and 1 Akaike weights, 2 inverse
-    # WISC, 3 inverse WISF. The scores are read only for the code that uses them.
-    scoresC = None
-    scoresF = None
-    if weight_type1 == 2:
-        scoresC = np.asarray(WISC_hash, dtype=float).ravel()[index]
-    elif weight_type1 == 3:
-        scoresF = np.asarray(WISF_hash, dtype=float).ravel()[index]
-    weights1 = spatialWaveEnsembleWeights(weight_type1, RMSES, topmodels1, scoresC, scoresF)
+    weight_type1, _ = ensemble_weight_rule(weight_type1)
+    calibration_wis = np.full(len(index), np.nan)
+    if WISC_hash is not None and np.size(WISC_hash):
+        calibration_wis = np.asarray(WISC_hash, dtype=float).ravel()[index]
+    aicc = RMSES[index, 3]
+    weights1 = spatialWaveEnsembleWeights(weight_type1, RMSES, topmodels1, calibration_wis)
 
     ens1, ens2, w1, w2 = [], [], [], []
     timevect = None
@@ -259,7 +268,9 @@ def getensemblesubepidemics(
         timelags = int(np.asarray(forecastData.timelags).ravel()[0])
         M1 = curvesforecasts1.shape[1]
         M2 = curvesforecasts2.shape[1]
-        if weights1[position] > 0 and M1 > 0 and M2 > 0:
+        if weights1[position] > 0 and (M1 == 0 or M2 == 0):
+            raise SpatialWaveError("SpatialWave:EnsembleEmpty", "A positive-weight member has no forecast curves.")
+        if weights1[position] > 0:
             ens1.append(curvesforecasts1)
             w1.append(np.full(M1, weights1[position] / M1))
             ens2.append(curvesforecasts2)
@@ -279,6 +290,7 @@ def getensemblesubepidemics(
 
     ensLimits = spatialWaveWeightedQuantile(curvesforecasts2, [0.025, 0.5, 0.975], ensWeights2)
     ensMedian = ensLimits[:, 1]
+    model_median = spatialWaveWeightedQuantile(curvesforecasts1, [0.5], ensWeights1)[:, 0]
     LB1 = _clip0(ensLimits[:, 0])
     UB1 = ensLimits[:, 2]
 
@@ -297,6 +309,10 @@ def getensemblesubepidemics(
     forecast1 = np.column_stack([ensMedian, ensLimits[:, 2], ensLimits[:, 0]])
 
     quantilesc, quantilesf, _ = computeQuantiles(data1, curvesforecasts2, forecastingperiod, ensWeights2)
+    write_ensemble_weights(
+        names.csv("ensemble-weights(%s)" % num2str(last), forecastingperiod, weight_type1),
+        topmodels1, weight_type1, weights1, aicc, calibration_wis, method1,
+    )
     writetable(
         names.csv("quantile-Ensemble(%s)" % num2str(last), forecastingperiod, weight_type1),
         np.vstack([quantilesc, quantilesf]), QUANT_NAMES_RANKED,
@@ -340,7 +356,7 @@ def getensemblesubepidemics(
         if printscreen1 and ax is not None and np.size(data2):
             ax.plot(timevectF, data2, "ro", markerfacecolor="none", markeredgewidth=1.5)
         forecastdata = _forecast_table(
-            datevecfirst1, timelags, DT, np.concatenate([data1[:, 1], data2]), ensMedian, LB1, UB1
+            datevecfirst1, timelags, DT, np.concatenate([data1[:, 1], data2]), ensMedian, LB1, UB1, model_median
         )
         writetable(names.csv("Ensemble(%s)" % num2str(last), forecastingperiod, weight_type1), forecastdata,
                    FORECAST_NAMES)  # fmt: skip
@@ -356,13 +372,19 @@ def getensemblesubepidemics(
         WISFS = np.array([[nan]])
         forecastdata = _forecast_table(
             datevecfirst1, timelags, DT, np.concatenate([data1[:, 1], np.full(int(forecastingperiod), nan)]),
-            ensMedian, LB1, UB1,
+            ensMedian, LB1, UB1, model_median,
         )  # fmt: skip
         writetable(names.csv("Ensemble(%s)" % num2str(last), forecastingperiod, weight_type1), forecastdata[:, 1:],
                    FORECAST_NAMES[1:])  # fmt: skip
 
-    return (RMSECS, MSECS, MAECS, PICS, MISCS, WISC, RMSEFS, MSEFS, MAEFS, PIFS, MISFS, WISFS, forecast1,
+    result = (RMSECS, MSECS, MAECS, PICS, MISCS, WISC, RMSEFS, MSEFS, MAEFS, PIFS, MISFS, WISFS, forecast1,
             quantilesc, quantilesf)  # fmt: skip
+    if return_point_median:
+        if not getperformance or forecastingperiod == 0:
+            return result + (np.empty(0),)
+        forecast_rows = slice(data1.shape[0], data1.shape[0] + forecastingperiod)
+        return result + (model_median[forecast_rows],)
+    return result
 
 
 # <============================================================================>
@@ -392,8 +414,8 @@ def plotForecast_SW_subepidemicFramework(
     ----------
     outbreakx_pass, caddate1_pass : area and date stamp (None = the options)
     forecastingperiod_pass : forecast horizon (None = ``options_forecast``)
-    weight_type1_pass : ensemble weights: -1 equal, 1 Akaike, 2 inverse
-        calibration WIS, 0 as 1 with a warning (None = ``options_forecast``)
+    weight_type1_pass : ensemble weights: -1 equal, 1 exponential score weights (Akaike for likelihood fits), 2 inverse
+        calibration WIS, 3 softmax calibration WIS, 0 as 1. Canonical names are also accepted.
     options, options_forecast : option objects or functions returning them
     fit_settings : fit settings (random seed, baseline window, report settings)
     input_dir, output_dir : folders of the data and of the results
@@ -414,7 +436,7 @@ def plotForecast_SW_subepidemicFramework(
     -------
     ``(performanceTop, performanceEns, performanceBaseline, scoresByHorizonOut, identifiabilityOut, forecastQuantilesOut)``
         ``performanceTop``: one row per ranked model, ``[rank, MAE, MSE,
-        coverage of the 95% PI, WIS, AICc, relative likelihood]``.
+        coverage of the 95% PI, WIS, ranking score, relative support]``.
         ``performanceEns``: one row per ensemble, ``[size, MAE, MSE, coverage,
         WIS]``. ``performanceBaseline``: ``[MAE, MSE, coverage, WIS]`` of the
         baseline over the full horizon. ``scoresByHorizonOut``: one row per
@@ -470,6 +492,7 @@ def plotForecast_SW_subepidemicFramework(
     npatches_fixed = opts.npatches_fixed
     onset_fixed = opts.onset_fixed
     method1 = opts.method1
+    labels = criterion_labels(method1)
     smoothfactor1 = opts.smoothfactor1
     calibrationperiod1 = opts.calibrationperiod1
     flag1 = opts.flag1
@@ -491,12 +514,11 @@ def plotForecast_SW_subepidemicFramework(
     deletetempfiles = int(fopts.deletetempfiles)
     forecastingperiod = fopts.forecastingperiod if forecastingperiod_pass is None else forecastingperiod_pass
     forecastingperiod = int(forecastingperiod)
-    weight_type1 = fopts.weight_type1 if weight_type1_pass is None else weight_type1_pass
+    weight_type1, _ = ensemble_weight_rule(fopts.weight_type1 if weight_type1_pass is None else weight_type1_pass)
     printscreen1 = bool(plot)
 
     nTop = len(topmodels1)
-    WISC_hash = np.zeros(max(topmodels1))  # WISC of the calibration period, for weight_type1 = 2
-    WISF_hash = np.zeros(max(topmodels1))  # WISF of the forecast, for weight_type1 = 3
+    WISC_hash = np.full(max(topmodels1), np.nan)  # WISC of the calibration period, for weight codes 2 and 3
 
     # rows [model code, value] of the scores over the calibration and the forecast period
     MSECSS, MAECSS, PICSS, WISCSS = [], [], [], []
@@ -632,6 +654,7 @@ def plotForecast_SW_subepidemicFramework(
         LB1 = _clip0(quantile(curvesforecasts2, 0.025, axis=1))
         UB1 = _clip0(quantile(curvesforecasts2, 0.975, axis=1))
         median1 = np.median(curvesforecasts2, axis=1)
+        model_median = np.median(curvesforecasts1, axis=1)
 
         if printscreen1:
             ax.set_title("%s Selected Refit" % num2ordinal(rank1), fontsize=fs, fontweight="bold")
@@ -680,7 +703,7 @@ def plotForecast_SW_subepidemicFramework(
             data2 = np.zeros(0)
             observed = np.concatenate([data1[:, 1], np.full(forecastingperiod, np.nan)])
         writetable(names.csv("ranked(%s)" % num2str(rank1), forecastingperiod),
-                   _forecast_table(datevecfirst1, timelags, DT, observed, median1, LB1, UB1), FORECAST_NAMES)  # fmt: skip
+                   _forecast_table(datevecfirst1, timelags, DT, observed, median1, LB1, UB1, model_median), FORECAST_NAMES)  # fmt: skip
 
         datalatest2 = np.vstack([data1, np.column_stack([timevectF, data2])])
 
@@ -696,31 +719,35 @@ def plotForecast_SW_subepidemicFramework(
                     np.column_stack([np.full(forecastingperiod, float(rankx)), steps,
                                      datalatest2[data1.shape[0] :, 1], quantilesfModel]),
                 ])  # fmt: skip
-                WISF_hash[rankx - 1] = WISFS[-1, -1]
+                score_rows = slice(data1.shape[0], data1.shape[0] + forecastingperiod)
                 scoresByHorizon.append(
                     np.column_stack([np.full(forecastingperiod, float(rankx)), MAEFS[:, 0], MAEFS[:, 1], MSEFS[:, 1],
-                                     PIFS[:, 1], WISFS[:, 1]])
+                                     PIFS[:, 1], WISFS[:, 1],
+                                     _scores_at_lead(quantilesf, datalatest2[score_rows, 1],
+                                         model_median[score_rows])])
                 )  # fmt: skip
                 MSEFSS.append([rankx, MSEFS[-1, -1]])
                 MAEFSS.append([rankx, MAEFS[-1, -1]])
                 PIFSS.append([rankx, PIFS[-1, -1]])
                 WISFSS.append([rankx, WISFS[-1, -1]])
-            WISC_hash[rankx - 1] = WISC  # for weight_type1 = 2
+            WISC_hash[rankx - 1] = WISC  # for weight codes 2 and 3
             MSECSS.append([rankx, MSECS])
             MAECSS.append([rankx, MAECS])
             PICSS.append([rankx, PICS])
             WISCSS.append([rankx, WISC])
+        elif weight_type1 in (2, 3):
+            WISC_hash[rankx - 1] = computeWIS(data1, data1, curvesforecasts2[:len(data1)], 0)[0]
 
         # <=============================================================================================>
         # <========================================= Ensembles ========================================>
         # <=============================================================================================>
         if rankx > 1:
             (_, MSECS, MAECS, PICS, _, WISC, _, MSEFS, MAEFS, PIFS, _, WISFS, forecast1, quantilesc,
-             quantilesf) = getensemblesubepidemics(
+             quantilesf, ensemble_point) = getensemblesubepidemics(
                 cumulative1, cadfilename2, datevecfirst1, npatches_fixed, onset_fixed, typedecline2, smoothfactor1,
                 outbreakx, cadregion, caddate1, caddisease, datatype, flag1, method1, dist1, calibrationperiod1,
-                list(range(1, rankx + 1)), forecastingperiod, getperformance, weight_type1, WISC_hash, WISC_hash,
-                printscreen1, ensemblePanelGrid, input_dir=input_dir, output_dir=output_dir,
+                list(range(1, rankx + 1)), forecastingperiod, getperformance, weight_type1, WISC_hash, None,
+                printscreen1, ensemblePanelGrid, input_dir=input_dir, output_dir=output_dir, return_point_median=True,
             )  # fmt: skip
             if getperformance:
                 MSECSS.append([100 + rankx, MSECS])
@@ -733,9 +760,11 @@ def plotForecast_SW_subepidemicFramework(
                 PIFSS.append([100 + rankx, PIFS[-1, -1]])
                 WISFSS.append([100 + rankx, WISFS[-1, -1]])
                 if MAEFS.shape[0] == forecastingperiod:
+                    score_rows = slice(data1.shape[0], data1.shape[0] + forecastingperiod)
                     scoresByHorizon.append(
                         np.column_stack([np.full(forecastingperiod, 100.0 + rankx), MAEFS[:, 0], MAEFS[:, 1],
-                                         MSEFS[:, 1], PIFS[:, 1], WISFS[:, 1]])
+                                         MSEFS[:, 1], PIFS[:, 1], WISFS[:, 1],
+                                         _scores_at_lead(quantilesf, datalatest2[score_rows, 1], ensemble_point)])
                     )  # fmt: skip
                     if quantilesf.shape == (forecastingperiod, 23):
                         steps = np.arange(1, forecastingperiod + 1, dtype=float)
@@ -781,7 +810,7 @@ def plotForecast_SW_subepidemicFramework(
             WISFSS[index2, 1], AICc_rank1[:, 1], relativelik_rank1[:, 1],
         ])  # fmt: skip
         writetable(names.csv("performance-forecasting-topRanked", forecastingperiod), performanceTop,
-                   ["i_th-ranked model", "MAE", "MSE", "Coverage 95%PI", "WIS", "AICc", "RelativeLikelihood"])  # fmt: skip
+                   ["i_th-ranked model", "MAE", "MSE", "Coverage 95%PI", "WIS", labels.score, labels.support])  # fmt: skip
 
         ensembleSizes = 1.0 + np.arange(1, index1.size + 1)
         if index1.size and printscreen1:
@@ -816,6 +845,7 @@ def plotForecast_SW_subepidemicFramework(
             data1, datalatest2, baselineCurves1, baselineCurves2, forecastingperiod
         )
         steps = np.arange(1, forecastingperiod + 1, dtype=float)
+        score_rows = slice(data1.shape[0], data1.shape[0] + forecastingperiod)
         if np.all(np.isfinite(baseline.samples)):
             _, WISFS_base, _, quantilesfBase = computeWIS(data1, datalatest2, baselineCurves2, forecastingperiod)
             forecastQuantilesOut = np.vstack([
@@ -827,6 +857,7 @@ def plotForecast_SW_subepidemicFramework(
             # Too few past observations to give the baseline an interval at every horizon.
             WISFS_base = np.column_stack([steps, np.full(forecastingperiod, np.nan)])
             PIFS_base[:, 1] = np.nan
+            quantilesfBase = np.full((forecastingperiod, 23), np.nan)
             spatialWaveWarning(
                 "SpatialWave:BaselineWithoutInterval",
                 "The calibration series is too short to give the flat baseline an interval at every horizon "
@@ -836,16 +867,21 @@ def plotForecast_SW_subepidemicFramework(
 
         scoresByHorizon = np.vstack(
             [np.column_stack([np.zeros(forecastingperiod), MAEFS_base[:, 0], MAEFS_base[:, 1], MSEFS_base[:, 1],
-                              PIFS_base[:, 1], WISFS_base[:, 1]])]
+                              PIFS_base[:, 1], WISFS_base[:, 1],
+                              _scores_at_lead(quantilesfBase, datalatest2[score_rows, 1], baseline.point)])]
             + scoresByHorizon
         )  # fmt: skip
         scoresByHorizon = scoresByHorizon[np.lexsort((scoresByHorizon[:, 1], scoresByHorizon[:, 0])), :]
-        with np.errstate(divide="ignore", invalid="ignore"):
-            relativeWIS = scoresByHorizon[:, 5] / WISFS_base[scoresByHorizon[:, 1].astype(int) - 1, 1]
+        wis_at_lead, abs_error, coverage = scoresByHorizon[:, 6:9].T
+        scoresByHorizon = scoresByHorizon[:, :6]
+        denominator = WISFS_base[scoresByHorizon[:, 1].astype(int) - 1, 1]
+        relativeWIS = scoresByHorizon[:, 5] / np.where(denominator > 0, denominator, np.nan)
         scoresByHorizonOut = np.column_stack([scoresByHorizon, relativeWIS])
         writetable(
-            names.csv("performance-forecasting-byHorizon", forecastingperiod, weight_type1), scoresByHorizonOut,
-            ["model", "horizon", "MAE", "MSE", "Coverage 95%PI", "WIS", "WIS relative to baseline"],
+            names.csv("performance-forecasting-byHorizon", forecastingperiod, weight_type1), np.column_stack([scoresByHorizonOut, np.full(len(scoresByHorizonOut), baseline.window), wis_at_lead, scoresByHorizon[:, 5],
+                              abs_error, scoresByHorizon[:, 2], abs_error**2, scoresByHorizon[:, 3], coverage, scoresByHorizon[:, 4]]),
+            ["model", "horizon", "MAE", "MSE", "Coverage 95%PI", "WIS", "WIS relative to baseline", "baseline_window", "WIS_at_lead", "WIS_through_lead",
+                    "absolute_error_at_lead", "MAE_through_lead", "squared_error_at_lead", "MSE_through_lead", "coverage95_pct_at_lead", "coverage95_pct_through_lead"],
         )  # fmt: skip
         performanceBaseline = np.array([MAEFS_base[-1, 1], MSEFS_base[-1, 1], PIFS_base[-1, 1], WISFS_base[-1, 1]])
 

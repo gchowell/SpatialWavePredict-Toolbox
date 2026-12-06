@@ -17,6 +17,8 @@ import warnings
 
 import numpy as np
 
+from .weight_rules import ensemble_weight_rule
+
 from .aicc import spatialWaveErrorStructure
 from .errors import SpatialWaveError, SpatialWaveWarning, lastwarn, spatialWaveWarning
 from .forecast import plotForecast_SW_subepidemicFramework
@@ -360,6 +362,7 @@ def spatialWaveRollingForecast(
         outbreakx = opts.outbreakx
     if weight_type1 is None or np.size(weight_type1) == 0:
         weight_type1 = fopts.weight_type1
+    weight_type1, _ = ensemble_weight_rule(weight_type1)
     if np.size(outbreakx) != 1:
         raise SpatialWaveError(
             "SpatialWave:RollingInput",

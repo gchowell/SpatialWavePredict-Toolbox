@@ -29,7 +29,7 @@ import numpy as np
 from scipy.optimize import Bounds, minimize
 from scipy.special import gammaln
 
-from .aicc import get_nparams, getAICc, spatialWaveAICcAdjustment
+from .aicc import criterion_labels, get_nparams, getAICc, spatialWaveAICcAdjustment
 from .errors import SpatialWaveError, spatialWaveWarning
 from .identifiability import spatialWaveIdentifiability, spatialWavePrintPII
 from .likelihood import getSpatialWaveObjective, spatialWaveObjective
@@ -873,7 +873,7 @@ def fittingModifiedLogisticFunctionPatchABC(
             spatialWaveWarning(
                 "SpatialWave:CandidateTooLarge",
                 "Models with %d sub-epidemic(s) have %d parameters, too many for the %d data points "
-                "(AICc needs more than %d: the first point is fixed and does not count). "
+                "(The ranking penalty needs more than %d: the first point is fixed and does not count). "
                 "They are left out of the search.",
                 configuredNpatches, kCandidate, ydata.size, kCandidate + 2,
             )  # fmt: skip
@@ -951,8 +951,8 @@ def fittingModifiedLogisticFunctionPatchABC(
 
                 if verbose:
                     print(
-                        "  %d sub-epidemic(s) (%d active), decline family %d, C_thr = %-12s AICc = %.4f"
-                        % (configuredNpatches, activatedNpatches, typedecline1, num2str(onset_thr), AICc)
+                        "  %d sub-epidemic(s) (%d active), decline family %d, C_thr = %-12s %s = %.4f"
+                        % (configuredNpatches, activatedNpatches, typedecline1, num2str(onset_thr), criterion_labels(method1).score_title, AICc)
                     )
 
     fitDiagnostics = np.array(fitDiagnostics, dtype=float).reshape(-1, len(FIT_DIAGNOSTICS_COLUMNS))
@@ -969,7 +969,7 @@ def fittingModifiedLogisticFunctionPatchABC(
         raise SpatialWaveError(
             "SpatialWave:TooFewDataPoints",
             "No model can be ranked: the series has %d data points and the smallest model has %d parameters. "
-            "AICc needs more data points than parameters plus one."
+            "The ranking penalty needs more data points than parameters plus one."
             % (ydata.size, int(np.min(candidatesTooLarge[:, 1]))),
         )
     if not rankRows:
@@ -1163,7 +1163,7 @@ def makeSpatialWaveAcceptedFit(
     if n - 1 <= k + 1:
         raise SpatialWaveError(
             "SpatialWave:UnsupportedFinalFitAICc",
-            "Cannot report final-fit AICc with n=%d and k=%d; n must exceed k+2 (the first point does not count)."
+            "Cannot report the final ranking score with n=%d and k=%d; n must exceed k+2 (the first point does not count)."
             % (n, k),
         )
     if np.sum(bestfit) == 0:
@@ -1178,14 +1178,20 @@ def makeSpatialWaveAcceptedFit(
         )
     # Revision SW-12: complete likelihood of the points after the first. The
     # first fitted value is read from the curve that was scored.
+    if method1 == 2 and np.any(scoringCurve <= 0):
+        spatialWaveWarning("SpatialWave:InvalidPearsonDenominator",
+                           "This ranked curve has a nonpositive Pearson denominator. Its score and weight are unreliable.")
     fvalAdjust = spatialWaveAICcAdjustment(method1, target, float(scoringCurve[0]), float(P[-2]), float(P[-1]))[0]
     AICc, part1, part2, kAICc, _ = getAICc(method1, dist1, npatches, flag1, 1, fval, n, onset_fixed, fvalAdjust)
     if k != kAICc or not math.isfinite(AICc):
         raise SpatialWaveError(
             "SpatialWave:InvalidAcceptedAICc",
-            "The accepted curve must produce a finite real AICc with a consistent parameter count.",
+            "The accepted curve must produce a finite real ranking score with a consistent parameter count.",
         )
+    labels = criterion_labels(method1)
     return Struct(
+        ranking_criterion=labels.score, ranking_score=float(AICc), complexity_penalty=float(part2),
+        **{labels.fit_term: float(part1)},
         schemaVersion=2, parameters=P, initialParameters=Pstart,
         modelSpec=np.array([npatches, float(onset_thr), float(typedecline1)], dtype=float), patchCap=int(patchCap),
         method=method1, distribution=dist1, growthModel=flag1, onsetFixed=onset_fixed, data=data1, target=target,
