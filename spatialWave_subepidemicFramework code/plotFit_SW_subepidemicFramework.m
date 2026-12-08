@@ -182,7 +182,7 @@ for rank1=topmodels1
     weekdayCurve=spatialWaveWeekdayCurve(spatialWaveWeekdayFactors(data1(:,2),fitSettings),size(data1,1));
 
     % Revision SW-6: identifiability report of this ranked model (spatialWaveIdentifiability.m)
-    piiOne=spatialWaveSavedIdentifiability(Phatss,P0,bootstrapDiagnostics);
+    piiOne=spatialWaveSavedIdentifiability(Phatss,P0,bootstrapDiagnostics,modelIdentity.fitResult.patchCap);
     if ~isempty(piiOne)
         spatialWavePrintPII(piiOne,sprintf('Parameter identifiability (PII) of ranked model %d',rank1));
     end
@@ -216,6 +216,11 @@ for rank1=topmodels1
 
     MCSE=[std(Phatss(:,1))/sqrt(M) std(Phatss(:,2))/sqrt(M) std(Phatss(:,3))/sqrt(M) std(Phatss(:,4))/sqrt(M) std(Phatss(:,5))/sqrt(M) std(Phatss(:,6))/sqrt(M) std(Phatss(:,7))/sqrt(M)];
 
+    singleComponent = modelIdentity.fitResult.patchCap == 1;
+    if singleComponent
+        param_q(:) = NaN;
+        MCSE(5) = NaN;
+    end
     % store the parameters across top-ranked models
     param_rs=[param_rs;[rank1 param_r]];
     param_ps=[param_ps; [rank1 param_p]];
@@ -298,19 +303,24 @@ for rank1=topmodels1
     set(gcf,'color','white')
 
     subplot(2,4,4)
-    hist(Phatss(:,5))
-    xlabel('q')
-    hold on
-    title(cad5)
+    if singleComponent
+        axis off
+        title('q (not applicable)')
+    else
+        hist(Phatss(:,5))
+        xlabel('q')
+        hold on
+        title(cad5)
 
-    line2=[param_q(1,2) 10;param_q(1,3) 10];
+        line2=[param_q(1,2) 10;param_q(1,3) 10];
 
-    line1=plot(line2(:,1),line2(:,2),'r--');
-    set(line1,'LineWidth',2)
+        line1=plot(line2(:,1),line2(:,2),'r--');
+        set(line1,'LineWidth',2)
 
-    fittedQ=localFittedLine(P0,5,200);
-    axis([max(min(param_q(1,2),fittedQ)-0.1,0) max(param_q(1,3),fittedQ)+0.1 0 200])
+        fittedQ=localFittedLine(P0,5,200);
+        axis([max(min(param_q(1,2),fittedQ)-0.1,0) max(param_q(1,3),fittedQ)+0.1 0 200])
 
+    end
     set(gca,'FontSize', 16);
     set(gcf,'color','white')
 

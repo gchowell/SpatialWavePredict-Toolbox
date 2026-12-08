@@ -238,21 +238,17 @@ def options_tutorial():
 def options_SARS():
     """``option_presets/options_SARS.m``: SARS cases, Singapore 2003 (daily incidence)."""
     return Options(
-        cumulative1=0, outbreakx=1, caddate1="02-25-2003", cadregion="Singapore", caddisease="SARS",
-        datatype="cases", DT=1, datevecfirst1=[2003, 2, 25], datevecend1=[2003, 2, 25], smoothfactor1=1,
+        cumulative1=0, outbreakx=1, caddate1="04-21-2003", cadregion="Singapore", caddisease="SARS",
+        datatype="cases", DT=1, datevecfirst1=[2003, 2, 25], datevecend1=[2003, 5, 5], smoothfactor1=1,
         calibrationperiod1=70, method1=0, dist1=0, numstartpoints=20, B=300, npatches_fixed=2, topmodelsx=2,
         flag1=GLM, onset_fixed=0, typedecline2=[2],
     )  # fmt: skip
 
 
 def options_SARS2003Singapore():
-    """``option_presets/options_SARS2003Singapore.m``.
+    """Alias for the dated Singapore SARS example."""
+    return options_SARS()
 
-    As in the MATLAB file, it asks for
-    ``daily-coronavirus-cases-Singapore-02-05-2003.txt``, which is not among
-    the bundled datasets. Use :func:`options_SARS` for the bundled SARS series.
-    """
-    return options_SARS().replace(caddate1="02-05-2003", caddisease="coronavirus")
 
 
 def options_fmd():
@@ -276,22 +272,17 @@ def options_mpx():
 
 
 def options_mpox():
-    """``option_presets/options_mpox.m``: mpox cases, USA 2022 (weekly, column 1).
-
-    The MATLAB file has the older layout of ``options.m`` (no ``cumulative1``
-    output) and does not run with the current code as it is; here
-    ``cumulative1 = 1``, which is what the bundled file holds.
-    """
+    """Weekly U.S. mpox counts, column 1, on the grid beginning May 10, 2022."""
     return Options(
-        cumulative1=1, outbreakx=1, caddate1="11-16-2022", cadregion="USA", caddisease="monkeypox",
-        datatype="cases", DT=7, datevecfirst1=[2022, 5, 10], datevecend1=[2023, 7, 20], smoothfactor1=1,
+        cumulative1=1, outbreakx=1, caddate1="11-15-2022", cadregion="USA", caddisease="monkeypox",
+        datatype="cases", DT=7, datevecfirst1=[2022, 5, 10], datevecend1=[2023, 6, 13], smoothfactor1=1,
         calibrationperiod1=12, method1=0, dist1=0, numstartpoints=10, B=300, npatches_fixed=4, topmodelsx=2,
         flag1=GLM, onset_fixed=0, typedecline2=[1, 2],
     )  # fmt: skip
 
 
 def options_mpx2():
-    """``option_presets/options_mpx2.m``: the same settings as :func:`options_mpox` (older layout in MATLAB)."""
+    """``option_presets/options_mpx2.m``: the same settings as :func:`options_mpox`."""
     return options_mpox()
 
 

@@ -18,7 +18,7 @@ from .errors import SpatialWaveError, spatialWaveWarning
 from .figures import COMPONENT_COLORS, FONT_SIZE, GRAY7, date_ticks, plot_curves, series_dates, spatialWavePanelGrid
 from .fitting import _fit_file_stem
 from .identifiability import spatialWaveSavedIdentifiability, spatialWaveWritePII
-from .io import QUANT_NAMES_RANKED, OutputNames, getData, load_mat, save_mat, writetable
+from .io import QUANT_NAMES_RANKED, OutputNames, snapshot_rows, getData, load_mat, save_mat, writetable
 from .model import simulateSpatialWave, spatialWaveForecastExtraPatches
 from .noise import AddPoissonError
 from .optionsets import Options, resolve_options
@@ -46,7 +46,7 @@ from .weekday import spatialWaveWeekdayCurve, spatialWaveWeekdayFactors
 
 DOUBLING_NAMES = ["i_th doubling", "db mean", "db 95%CI LB", "db 95% CI UB", "prob. i_th doubling"]
 MEDIAN_COLUMNS = ["predictive_median", "model_median", "point_forecast", "point_score_uses_model_median"]
-FORECAST_NAMES = ["year", "month", "day", "data", "median", "LB", "UB"] + MEDIAN_COLUMNS
+FORECAST_NAMES = ["data", "median", "LB", "UB"] + MEDIAN_COLUMNS
 
 
 # <============================================================================>
@@ -149,13 +149,25 @@ def _doubling_summary(curves1, DT, M, weights=None):
     return seq, param_doubling
 
 
-def _forecast_table(datevecfirst1, timelags, DT, observed, median, LB1, UB1, model_median):
-    """Dated forecast rows with prediction limits and both point-median conventions."""
-    n = len(median)
-    dn = series_dates(datevecfirst1, timelags, DT, n)
-    ymd = np.array([datevec(v) for v in dn], dtype=float)
-    return np.column_stack([ymd, observed, median, LB1, UB1, np.maximum(median, 0),
-                            model_median, model_median, np.ones(n)])
+def _target_keys(first, skipped, DT, n):
+    if DT == 365:
+        years = int(first[0]) + skipped + np.arange(n)
+        return years.reshape(-1, 1), ["year"]
+    dates = series_dates(first, skipped, DT, n)
+    return np.array([datevec(v) for v in dates]), ["year", "month", "day"]
+
+
+def _forecast_table(first, skipped, DT, observed, median, lower, upper, model_median):
+    keys, names = _target_keys(first, skipped, DT, len(median))
+    data = np.column_stack([keys, observed, median, lower, upper, np.maximum(median, 0),
+                            model_median, model_median, np.ones(len(median))])
+    return data, names + FORECAST_NAMES
+
+
+def _quantile_table(first, skipped, DT, calibration, forecast):
+    values = np.vstack([calibration, forecast])
+    keys, names = _target_keys(first, skipped, DT, len(values))
+    return np.column_stack([values, keys]), QUANT_NAMES_RANKED + names
 
 
 def _interval_panel(ax, timevect2, LB1, UB1, median, data1, timevect_end, fs):
@@ -315,7 +327,7 @@ def getensemblesubepidemics(
     )
     writetable(
         names.csv("quantile-Ensemble(%s)" % num2str(last), forecastingperiod, weight_type1),
-        np.vstack([quantilesc, quantilesf]), QUANT_NAMES_RANKED,
+        *_quantile_table(datevecfirst1, timelags, DT, quantilesc, quantilesf),
     )  # fmt: skip
 
     ax = None
@@ -346,6 +358,9 @@ def getensemblesubepidemics(
     )  # fmt: skip
 
     nan = float("nan")
+    n_snapshot = snapshot_rows(datevecfirst1, DT, caddate1, timelags + len(data1))
+    if getperformance and snapshot_rows(datevecfirst1, DT, datevecend1) <= n_snapshot:
+        getperformance = 0
     if getperformance:
         datenum1 = getSpatialWaveVerificationDate(caddate1, DT)
         data2 = np.atleast_1d(
@@ -358,8 +373,7 @@ def getensemblesubepidemics(
         forecastdata = _forecast_table(
             datevecfirst1, timelags, DT, np.concatenate([data1[:, 1], data2]), ensMedian, LB1, UB1, model_median
         )
-        writetable(names.csv("Ensemble(%s)" % num2str(last), forecastingperiod, weight_type1), forecastdata,
-                   FORECAST_NAMES)  # fmt: skip
+        writetable(names.csv("Ensemble(%s)" % num2str(last), forecastingperiod, weight_type1), *forecastdata)  # fmt: skip
         datalatest2 = np.vstack([data1, np.column_stack([timevectF, data2])])
         (RMSECS, MSECS, MAECS, PICS, MISCS, RMSEFS, MSEFS, MAEFS, PIFS, MISFS) = computeforecastperformance(
             data1, datalatest2, curvesforecasts1, curvesforecasts2, forecastingperiod, ensWeights1, ensWeights2
@@ -374,8 +388,7 @@ def getensemblesubepidemics(
             datevecfirst1, timelags, DT, np.concatenate([data1[:, 1], np.full(int(forecastingperiod), nan)]),
             ensMedian, LB1, UB1, model_median,
         )  # fmt: skip
-        writetable(names.csv("Ensemble(%s)" % num2str(last), forecastingperiod, weight_type1), forecastdata[:, 1:],
-                   FORECAST_NAMES[1:])  # fmt: skip
+        writetable(names.csv("Ensemble(%s)" % num2str(last), forecastingperiod, weight_type1), *forecastdata)  # fmt: skip
 
     result = (RMSECS, MSECS, MAECS, PICS, MISCS, WISC, RMSEFS, MSEFS, MAEFS, PIFS, MISFS, WISFS, forecast1,
             quantilesc, quantilesf)  # fmt: skip
@@ -546,6 +559,9 @@ def plotForecast_SW_subepidemicFramework(
         onset_thr = S.onset_thr
         typedecline1 = S.typedecline1
         timelags = S.timelags
+        n_snapshot = snapshot_rows(datevecfirst1, DT, caddate1, timelags + len(data1))
+        if getperformance and snapshot_rows(datevecfirst1, DT, datevecend1) <= n_snapshot:
+            getperformance = 0
         t_window = S.t_window
         outbreak1 = S.get("outbreak1", outbreakx)
         rank1 = S.get("rank1", rankx)
@@ -559,7 +575,7 @@ def plotForecast_SW_subepidemicFramework(
 
         # Identifiability report of this ranked model, from the saved bootstrap
         # refits and search bounds, with the report settings in force now.
-        piiOne = spatialWaveSavedIdentifiability(Phatss, S.P0, S.bootstrapDiagnostics, fitSettings)
+        piiOne = spatialWaveSavedIdentifiability(Phatss, S.P0, S.bootstrapDiagnostics, fitSettings, S.fitResult.patchCap)
         if piiOne is not None:
             piiRanked.append(piiOne)
             piiRanks.append(rankx)
@@ -642,7 +658,7 @@ def plotForecast_SW_subepidemicFramework(
         # <=============================================================================================>
         quantilesc, quantilesf, _ = computeQuantiles(data1, curvesforecasts2, forecastingperiod)
         writetable(names.csv("quantile-ranked(%s)" % num2str(rank1), forecastingperiod),
-                   np.vstack([quantilesc, quantilesf]), QUANT_NAMES_RANKED)  # fmt: skip
+                   *_quantile_table(datevecfirst1, timelags, DT, quantilesc, quantilesf))  # fmt: skip
 
         # <=============================================================================================>
         # <================================== Doubling times ==========================================>
@@ -703,7 +719,7 @@ def plotForecast_SW_subepidemicFramework(
             data2 = np.zeros(0)
             observed = np.concatenate([data1[:, 1], np.full(forecastingperiod, np.nan)])
         writetable(names.csv("ranked(%s)" % num2str(rank1), forecastingperiod),
-                   _forecast_table(datevecfirst1, timelags, DT, observed, median1, LB1, UB1, model_median), FORECAST_NAMES)  # fmt: skip
+                   *_forecast_table(datevecfirst1, timelags, DT, observed, median1, LB1, UB1, model_median))  # fmt: skip
 
         datalatest2 = np.vstack([data1, np.column_stack([timevectF, data2])])
 

@@ -62,9 +62,11 @@ if useParallel
     end
 end
 
+span = 1;
+if isfield(context,'smoothingSpan'), span = context.smoothingSpan; end
 parfor (b = 1:M, nWorkers)
     refitContext = context;
-    refitContext.ydata = curves(:,b);
+    refitContext.ydata = spatialWaveFitSeries(curves(:,b),span,context.method1,refitSettings);
     [Pb,fb,info] = fitSpatialWaveModel(refitContext,P,LB,UB,isLog,startSets{b},0,refitSettings);
     nActiveB = info.nActive;
     fallbackB = false;

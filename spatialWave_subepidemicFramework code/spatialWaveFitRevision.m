@@ -16,5 +16,6 @@ function revision = spatialWaveFitRevision()
 %   'SW-13' (December 2026). The generalized Richards model (flag1 = 2) is
 %   r*C^p*(1-(C/K)^a), with the exponent on C/K (modifiedLogisticGrowthPatch.m).
 %   Fits with flag1 = 2 change; fits with any other flag1 do not.
-revision = 'SW-13';
+% SW-14 repeats the fitted preprocessing in each bootstrap replicate.
+revision = 'SW-14';
 end

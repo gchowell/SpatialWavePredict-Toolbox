@@ -154,7 +154,7 @@ def plotFit_SW_subepidemicFramework(
 
         # Identifiability report of this ranked model, from the saved refits
         # and search bounds, with the report settings in force now.
-        piiOne = spatialWaveSavedIdentifiability(Phatss, P0, S.bootstrapDiagnostics, fitSettings)
+        piiOne = spatialWaveSavedIdentifiability(Phatss, P0, S.bootstrapDiagnostics, fitSettings, S.fitResult.patchCap)
         if piiOne is not None and verbose:
             spatialWavePrintPII(piiOne, "Parameter identifiability (PII) of ranked model %d" % rank1)
 
@@ -164,6 +164,9 @@ def plotFit_SW_subepidemicFramework(
         timevect = data1[:, 0]
 
         cis = [_ci(Phatss[:, k]) for k in range(7)]  # r p a K q alpha d
+        single_component = S.fitResult.patchCap == 1
+        if single_component:
+            cis[4] = [np.nan] * 3
         param_r, param_p, param_a, param_K0, param_q, param_alpha, param_d = cis
         for name, ci in zip(("r", "p", "a", "K0", "q", "alpha", "d"), cis):
             param_rows[name].append([rank1] + ci)
@@ -173,10 +176,13 @@ def plotFit_SW_subepidemicFramework(
         else:
             MCSES.append([rank1] + [0.0] * 7)
 
+        if single_component:
+            MCSES[-1][5] = np.nan  # rank followed by the seven parameter columns
+
         cad1 = _label("r", param_r, 2)
         cad2 = _label("p", param_p, 2)
         cad4 = _label("K", param_K0, 3)
-        cad5 = _label("q", param_q, 3)
+        cad5 = "q (not applicable)" if single_component else _label("q", param_q, 3)
         if verbose:
             print("Ranked model %d: %s  %s  %s  %s  %s" % (rank1, cad1, cad2, _label("a", param_a, 2), cad4, cad5))
             if method1 in (3, 4, 5):
@@ -213,6 +219,10 @@ def plotFit_SW_subepidemicFramework(
                 ((0, cad1, 120, "r"), (1, cad2, 120, "p"), (3, cad4, 120, "K"), (4, cad5, 200, "q"))
             ):
                 ax = fig.add_subplot(2, 4, k + 1)
+                if single_component and column == 4:
+                    ax.set_title(label)
+                    ax.set_axis_off()
+                    continue
                 histogram(ax, Phatss[:, column])
                 ax.set_xlabel(letter, fontsize=fs)
                 ax.set_ylabel("Frequency", fontsize=fs)

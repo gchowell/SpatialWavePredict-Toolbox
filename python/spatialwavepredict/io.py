@@ -28,6 +28,7 @@ from .utils import (
     cadtemporal_of,
     data_file_name,
     datenum,
+    datevec,
     load_matrix,
     num2str,
     resolve_input_file,
@@ -60,6 +61,21 @@ def load_area_series(filename, outbreak1, cumulative1, input_dir="./input"):
     return data1, ncols
 
 
+def snapshot_rows(first_date, DT, stamp, actual_rows=None):
+    """Number of observation rows through a daily, weekly or annual target key."""
+    if DT == 365:
+        rows = datevec(datenum(stamp))[0] - int(first_date[0]) + 1
+    else:
+        elapsed = datenum(stamp) - datenum(first_date)
+        if elapsed % DT:
+            raise SpatialWaveError("SpatialWave:SnapshotDateMismatch", "Snapshot date is off the observation grid.")
+        rows = elapsed // DT + 1
+    if actual_rows is not None and actual_rows != rows:
+        raise SpatialWaveError("SpatialWave:SnapshotDateMismatch",
+                               f"Snapshot {stamp} contains {actual_rows} rows but its calendar requires {rows}.")
+    return int(rows)
+
+
 def getData(cumulative1, cadtemporal, caddisease, datatype, cadregion, DT, datevecfirst1, datevecend1, date1,
             outbreak1, forecastingperiod, input_dir="./input"):  # fmt: skip
     """Observations of the forecast period from the most recent data file.
@@ -68,8 +84,8 @@ def getData(cumulative1, cadtemporal, caddisease, datatype, cadregion, DT, datev
     daily and weekly data the result holds the ``forecastingperiod`` values
     that start at the date ``date1`` (``[yyyy, mm, dd]``, the first forecast
     date); for yearly data, the values after the year ``date1[0]``. With
-    ``forecastingperiod = 0`` the result is empty (MATLAB stops there with an
-    index error).
+    ``forecastingperiod = 0`` the result is empty. Targets beyond the verification
+    snapshot have NaN observations.
     """
     if forecastingperiod == 0:
         return np.zeros(0)
@@ -78,22 +94,15 @@ def getData(cumulative1, cadtemporal, caddisease, datatype, cadregion, DT, datev
     )
     data1, _ = load_area_series(filename1, outbreak1, cumulative1, input_dir)
     forecastingperiod = int(forecastingperiod)
-    if DT == 365:
-        nyears = int(date1[0]) - int(datevecfirst1[0]) + 1
-        if data1.size < nyears + forecastingperiod:
-            raise SpatialWaveError(
-                "SpatialWave:ForecastTooLong",
-                "Forecasting period is too long and cannot be evaluated with the available data.",
-            )
-        return data1[nyears : nyears + forecastingperiod].copy()
-    npoints = len(range(datenum(datevecfirst1), datenum(date1) + 1, int(DT)))
-    first = npoints - 1  # zero-based index of the date date1
-    if first + forecastingperiod > data1.size:
-        raise SpatialWaveError(
-            "SpatialWave:ForecastTooLong",
-            "Forecasting period is too long and cannot be evaluated with the available data.",
-        )
-    return data1[first : first + forecastingperiod].copy()
+    snapshot_rows(datevecfirst1, DT, datevecend1, data1.size)
+    # Annual callers pass the origin year. Other callers pass the first target date.
+    first = snapshot_rows(datevecfirst1, DT, date1) - int(DT != 365)
+    if first < 0:
+        raise SpatialWaveError("SpatialWave:SnapshotDateMismatch", "Forecast target precedes the first observation.")
+    observed = np.full(forecastingperiod, np.nan)
+    available = data1[first:first + forecastingperiod]
+    observed[:available.size] = available
+    return observed
 
 
 def _datestr(dn):

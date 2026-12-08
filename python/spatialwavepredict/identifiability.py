@@ -223,7 +223,7 @@ def _localRanks(x):
 _NAMES = ["r", "p", "a", "K", "q", "alpha", "d"]
 
 
-def spatialWaveIdentifiability(Phatss, LB, UB, P0=None, settings=None, B2=None, boundHitTol=None):
+def spatialWaveIdentifiability(Phatss, LB, UB, P0=None, settings=None, B2=None, boundHitTol=None, patchCap=None):
     """Identifiability report of one ranked model.
 
     Port of ``spatialWaveIdentifiability.m``.
@@ -358,14 +358,19 @@ def spatialWaveIdentifiability(Phatss, LB, UB, P0=None, settings=None, B2=None, 
         else:
             verdict = "identified"
         pii.verdict.append(verdict)
-    pii.nFree = int(np.sum(~pii.fixed))
+    if patchCap == 1:
+        k = pii.name.index("q")
+        pii.verdict[k] = "not applicable"
+        for field in _PII_COLUMNS:
+            pii[field][k] = np.nan
+    pii.nFree = sum(not fixed and verdict != "not applicable" for fixed, verdict in zip(pii.fixed, pii.verdict))
     pii.nIdentified = sum(v == "identified" for v in pii.verdict)
 
     # ---- rank correlations between the parameters over the refits
     ranks = np.full((Phatss.shape[0], nk), np.nan)
     for k in range(nk):
         x = Phatss[:, keep[k]]
-        if (not pii.fixed[k]) and np.all(np.isfinite(x)) and np.max(x) > np.min(x):
+        if pii.verdict[k] != "not applicable" and (not pii.fixed[k]) and np.all(np.isfinite(x)) and np.max(x) > np.min(x):
             ranks[:, k] = _localRanks(x)
     pii.correlation = np.full((nk, nk), np.nan)
     pairs = []
@@ -385,7 +390,7 @@ def spatialWaveIdentifiability(Phatss, LB, UB, P0=None, settings=None, B2=None, 
     return pii
 
 
-def spatialWaveSavedIdentifiability(Phatss, P0, bootstrapDiagnostics, settings=None):
+def spatialWaveSavedIdentifiability(Phatss, P0, bootstrapDiagnostics, settings=None, patchCap=None):
     """Identifiability report of a saved fit.
 
     Port of ``spatialWaveSavedIdentifiability.m``: the report of
@@ -408,7 +413,8 @@ def spatialWaveSavedIdentifiability(Phatss, P0, bootstrapDiagnostics, settings=N
     if np.size(bootstrapDiagnostics["searchLB"]) != 7 or np.size(bootstrapDiagnostics["searchUB"]) != 7:
         return None
     return spatialWaveIdentifiability(
-        Phatss, bootstrapDiagnostics["searchLB"], bootstrapDiagnostics["searchUB"], P0, resolve_fit_settings(settings)
+        Phatss, bootstrapDiagnostics["searchLB"], bootstrapDiagnostics["searchUB"], P0, resolve_fit_settings(settings),
+        patchCap=bootstrapDiagnostics.get("patchCap") if patchCap is None else patchCap,
     )
 
 
@@ -431,6 +437,9 @@ def spatialWavePrintPII(pii, heading=None, file=None):
         file=file,
     )  # fmt: skip
     for k in range(len(pii.name)):
+        if pii.verdict[k] == "not applicable":
+            print("  %-7s  not applicable" % pii.name[k], file=file)
+            continue
         if pii.fixed[k]:
             print("  %-7s %10.4g %s" % (pii.name[k], pii.estimate[k], "  fixed"), file=file)
             continue

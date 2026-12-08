@@ -221,6 +221,7 @@ end
 
 dataprov=data';
 
+spatialWaveSnapshotRows(datevecfirst1,DT,caddate1,size(data,1));
 timelags=0; % keeps track of the epidemic onset timing (nonzero case)
 
 for outbreak1=outbreakx

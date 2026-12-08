@@ -261,7 +261,7 @@ def computeforecastperformance(
         Lt = _clip0(Q[:, 0])
         Ut = _clip0(Q[:, 1])
         err = y - ymean
-        inside = (y >= Lt) & (y <= Ut)
+        inside = np.where(np.isfinite(y), (y >= Lt) & (y <= Ut), np.nan)
         IS = (Ut - Lt) + (2 / 0.05) * (Lt - y) * (y < Lt) + (2 / 0.05) * (y - Ut) * (y > Ut)
         return err, inside, IS
 

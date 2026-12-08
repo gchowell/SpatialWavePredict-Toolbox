@@ -31,7 +31,7 @@ def test_built_in_defaults_and_shipped_settings():
     assert shipped.modelErrorIntervals and not shipped.weekdayAdjustment and not shipped.useParallel
     assert sw.options_fit_settings_sw() == dict(useParallel=False, weekdayAdjustment=False, modelErrorIntervals=True)
     assert sw.options_fit_settings_sw_example() == {}
-    assert sw.spatialWaveFitRevision() == "SW-13"
+    assert sw.spatialWaveFitRevision() == "SW-14"
 
 
 def test_overrides_from_a_dict_or_a_function():
@@ -65,7 +65,7 @@ def test_invalid_fit_settings_are_refused(override):
 
 
 def test_fit_signature_compares_only_what_shapes_a_fit():
-    saved = dict(fitRevision="SW-13", fitSettings=dict(sw.spatialWaveFitSettings()))
+    saved = dict(fitRevision="SW-14", fitSettings=dict(sw.spatialWaveFitSettings()))
     assert sw.spatialWaveFitSignature(saved) == (True, [])
     # settings of reports, scores and the pool do not make a fit out of date
     for change in (dict(useParallel=True), dict(baselineWindow=14), dict(notIdentifiedRatio=0.8),
@@ -75,15 +75,15 @@ def test_fit_signature_compares_only_what_shapes_a_fit():
     assert not same and why == ["setting KUB was zeros(0,0), now 5000000", "setting thresholdLowPoints was 6, now 0"]
     # a fit of an earlier fit revision holds the earlier AICc and is out of date
     same, why = sw.spatialWaveFitSignature(dict(saved, fitRevision="SW-2"))
-    assert not same and why == ["fit revision SW-2, now SW-13"]
+    assert not same and why == ["fit revision SW-2, now SW-14"]
     same, why = sw.spatialWaveFitSignature(dict(M=300))
     assert not same and "does not record its revision" in why[0]
     assert not sw.spatialWaveFitSignature(None)[0]
     # a fit saved before the day-of-week setting existed counts as made without it
     older = dict(saved["fitSettings"])
     del older["weekdayAdjustment"]
-    assert sw.spatialWaveFitSignature(dict(fitRevision="SW-13", fitSettings=older))[0]
-    same, why = sw.spatialWaveFitSignature(dict(fitRevision="SW-13", fitSettings=older), dict(weekdayAdjustment=True))
+    assert sw.spatialWaveFitSignature(dict(fitRevision="SW-14", fitSettings=older))[0]
+    same, why = sw.spatialWaveFitSignature(dict(fitRevision="SW-14", fitSettings=older), dict(weekdayAdjustment=True))
     assert not same and why == ["setting weekdayAdjustment was false, now true"]
 
 
@@ -91,7 +91,7 @@ def test_fit_settings_survive_storage_in_a_mat_file(tmp_path):
     settings = sw.spatialWaveFitSettings(dict(KUB=5e6, rngSeed=None, optimOptions=dict(FunctionTolerance=1e-8),
                                               PIIscale=[1, 0, np.nan, 1, 0, np.nan, np.nan]))  # fmt: skip
     path = str(tmp_path / "s.mat")
-    save_mat(path, dict(fitSettings=dict(settings), fitSettingsJSON=to_json(dict(settings)), fitRevision="SW-13"))
+    save_mat(path, dict(fitSettings=dict(settings), fitSettingsJSON=to_json(dict(settings)), fitRevision="SW-14"))
     raw = load_mat(path)
     exact = from_json(raw.fitSettingsJSON)
     assert sw.spatialWaveFitSignature(dict(fitRevision=raw.fitRevision, fitSettings=exact), settings) == (True, [])
@@ -161,10 +161,10 @@ def test_presets_as_in_the_matlab_files(input_dir):
     assert sw.options_fmd().cadregion == "England" and sw.options_mpx().DT == 7 and sw.options_yearly().DT == 365
     assert sw.options_forecast_sw().weight_type1 == -1
     assert sw.options_mpx2() == sw.options_mpox()
-    # as in the MATLAB preset, this one asks for a file that is not among the bundled datasets
+    # Both names select the dated Singapore SARS snapshot.
     o = sw.options_SARS2003Singapore()
     name = data_file_name(o.cumulative1, o.cadtemporal, o.caddisease, o.datatype, o.cadregion, o.caddate1)
-    assert name == "daily-coronavirus-cases-Singapore-02-05-2003.txt" and not os.path.isfile(os.path.join(input_dir, name))
+    assert name == "daily-SARS-cases-Singapore-04-21-2003.txt" and os.path.isfile(os.path.join(input_dir, name))
 
 
 # ---- check of the settings ------------------------------------------------------

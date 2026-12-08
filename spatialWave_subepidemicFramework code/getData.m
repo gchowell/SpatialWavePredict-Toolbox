@@ -16,28 +16,13 @@ if cumulative1==1
     data1=[data1(1);diff(data1)];
 end
 
-if DT==365
-
-    years1=datevecfirst1(1):1:date1(1);
-
-    if length(data1)<length(years1)+forecastingperiod
-        error('Forecasting period is too long and cannot be evaluated with the available data.')
-    else
-        data2=data1(length(years1)+1:1:length(years1)+forecastingperiod);
-    end
-
-    %data2=data1(length(years1)+1:1:length(years1)+forecastingperiod);
-
-else
-
-    datenum1=datenum(datevecfirst1):DT:datenum(date1);
-
-    index1=length(datenum1):1:length(datenum1)+forecastingperiod-1;
-
-    if index1(end)>length(data1)
-        error('Forecasting period is too long and cannot be evaluated with the available data.')
-    else
-        data2=data1(index1);
-    end
-
+spatialWaveSnapshotRows(datevecfirst1,DT,datevecend1,numel(data1));
+% Annual callers pass the preceding year, daily and weekly callers the first target.
+first = spatialWaveSnapshotRows(datevecfirst1,DT,date1) + (DT==365);
+if first < 1
+    error('SpatialWave:SnapshotDateMismatch','Forecast target precedes the first observation.');
+end
+data2 = NaN(forecastingperiod,1);
+available = data1(first:min(first+forecastingperiod-1,numel(data1)));
+data2(1:numel(available)) = available;
 end

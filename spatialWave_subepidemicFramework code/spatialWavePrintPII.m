@@ -22,6 +22,10 @@ fprintf('\n%s (%d bootstrap refits):\n',heading,pii.M);
 fprintf('  %-7s %10s %10s %10s %7s %7s %6s %7s %7s %6s %6s %7s  %s\n', ...
     'param','estimate','CI LB','CI UB','PII','range','scale','box','ratio','atLB','atUB','MCSE','verdict');
 for k = 1:numel(pii.name)
+    if strcmp(pii.verdict{k},'not applicable')
+        fprintf('  %-7s  not applicable\n',pii.name{k});
+        continue
+    end
     if pii.fixed(k)
         fprintf('  %-7s %10.4g %s\n',pii.name{k},pii.estimate(k),'  fixed');
         continue

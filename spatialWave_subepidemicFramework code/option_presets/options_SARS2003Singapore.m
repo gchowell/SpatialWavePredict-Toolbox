@@ -46,11 +46,11 @@ cumulative1=0; % This is a Boolean variable used to indicate if the data file co
 
 outbreakx=1;  % This is an identifier for the spatial area of interest.
 
-caddate1='02-05-2003';  % This is a string variable with the data file time stamp in format: mm-dd-yyyy
+caddate1='04-21-2003';  % This is a string variable with the data file time stamp in format: mm-dd-yyyy
 
 cadregion='Singapore'; % This is a string variable indicating the geographic region of the time series contained in the file (Georgia, USA, World, Asia, Africa, etc.)
 
-caddisease='coronavirus'; % This is a string variable indicating the name of the disease related to the time series data.
+caddisease='SARS'; % This is a string variable indicating the name of the disease related to the time series data.
 
 datatype='cases'; % This is a string variable indicating the nature of the data (e.g., cases, deaths, hospitalizations).
 
@@ -66,7 +66,7 @@ end
 
 datevecfirst1=[2003 02 25]; % 3-value date vector that specifies the date corresponding to the first data point in time series data in format: [yyy mm dd]. 
 
-datevecend1=[2003 02 25]; % 3-value date vector that specifies the date of the most recent data file in format: [yyy mm dd].  This data file is used to assess forecast performance.
+datevecend1=[2003 05 05]; % 3-value date vector that specifies the date of the most recent data file in format: [yyy mm dd].  This data file is used to assess forecast performance.
 
 % <============================================================================>
 % <============================Adjustments to data =================================>

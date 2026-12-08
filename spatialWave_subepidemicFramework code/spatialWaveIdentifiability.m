@@ -1,4 +1,4 @@
-function pii = spatialWaveIdentifiability(Phatss, LB, UB, P0, settings, B2, boundHitTol)
+function pii = spatialWaveIdentifiability(Phatss, LB, UB, P0, settings, B2, boundHitTol,patchCap)
 %SPATIALWAVEIDENTIFIABILITY Identifiability report of one ranked model.
 %   pii = spatialWaveIdentifiability(Phatss, LB, UB, P0)
 %   pii = spatialWaveIdentifiability(Phatss, LB, UB, P0, settings, B2, boundHitTol)
@@ -180,14 +180,23 @@ for k = 1:nk
         pii.verdict{k} = 'identified';
     end
 end
-pii.nFree = sum(~pii.fixed);
+if nargin>=8 && isequal(patchCap,1)
+    k = find(strcmp(pii.name,'q'));
+    pii.verdict{k} = 'not applicable';
+    fields = {'estimate','median','CI_LB','CI_UB','PII','PII_rangeFrac','PII_scale', ...
+        'PII_box','PII_ratio','fracLB','fracUB','MCSE_CI_LB','MCSE_CI_UB','MCSE_PII','bound_LB','bound_UB'};
+    for j=1:numel(fields)
+        pii.(fields{j})(k) = NaN;
+    end
+end
+pii.nFree = sum(~pii.fixed & ~strcmp(pii.verdict,'not applicable'));
 pii.nIdentified = sum(strcmp(pii.verdict,'identified'));
 
 % ---- rank correlations between the parameters over the refits
 ranks = nan(size(Phatss,1),nk);
 for k = 1:nk
     x = Phatss(:,keep(k));
-    if ~pii.fixed(k) && all(isfinite(x)) && max(x)>min(x)
+    if ~strcmp(pii.verdict{k},'not applicable') && ~pii.fixed(k) && all(isfinite(x)) && max(x)>min(x)
         ranks(:,k) = localRanks(x);
     end
 end

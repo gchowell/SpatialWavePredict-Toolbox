@@ -152,6 +152,12 @@ if __name__ == '__main__':
     sw.Run_SW_subepidemicFramework(52, '05-11-2020', fit_settings={'useParallel': True})
 ```
 
+For Singapore SARS, `sw.options_SARS()` and `sw.options_SARS2003Singapore()` use April 21 for calibration and May 5 for verification. A forecast issued on May 5 has no later observations in the bundled series. Daily and weekly exports include year, month and day. Annual exports use calendar year. The 23 quantile columns precede these target keys.
+
+SW-14 applies the original smoothing to simulated observations during each bootstrap refit. Refit previously smoothed models before reusing bootstrap results. For models capped at one component the decline parameter is not applicable. Doubling durations use the first time cumulative incidence reaches each threshold, including the final observation.
+
+Run the seeded coverage example in `docs/validation/bootstrap_smoothing.py` from the Python directory. In 40 simulated logistic outbreaks with a known growth rate and additive reporting noise, the nominal 95% intervals covered the growth rate in 31 runs and the next observation in 39. These results apply to that single simulation design.
+
 ## Outputs
 
 The files have the names and columns the main README lists (`ABC-original-*.mat`, `FinalFit-original-*.mat`, `modifiedLogisticPatch-original-*-rank-k.mat`, `ranked(k)-*.csv`, `Ensemble(k)-*.csv`, `quantile-*`, `doublingTimes-*`, `AICc-topRanked-*` for likelihood fits or `penalized_pearson_chi2-topRanked-*` for method 2, `parameters-topRanked-*`, `performance-*`, `identifiability-*`, `Rt-*`, `rolling-forecast-*`, `rolling-log-*`). CSV numbers have 15 significant digits. The MAT files are in MATLAB's version 5 format and hold the variables the plotting, forecast and Rt functions read (`RMSES`, `PS`, `Phatss`, `curves`, `data1`, `P0`, `fitResult`, `fitRunId`, `fitSettings`, `bootstrapDiagnostics`, ...), not the whole workspace MATLAB saves. A fit made in one language has not been tested with the plotting functions of the other.
@@ -176,7 +182,6 @@ The drivers also return their results. `Run_SW_subepidemicFramework` returns a l
 - **ODE solver.** MATLAB integrates all sub-epidemics together with `ode15s` and restarts at each threshold crossing. The sub-epidemics are coupled only through the time of that crossing, so the port integrates them one at a time with LSODA (`scipy.integrate.odeint`) at the same tolerances (1e-8 relative, 1e-10 absolute) and locates each crossing to that tolerance. Trajectories agree with an event-driven solve of the coupled system to about 5e-7 relative (`tests/test_model.py`).
 - **Parallel use** is off by default, as explained above.
 - **Search results.** `fittingModifiedLogisticFunctionPatchABC` returns a seventh output, `search`, with what the MATLAB function leaves in its saved workspace (fit diagnostics of every candidate, relative likelihoods, bounds, the fitted series).
-- **`getData` and the forecast with a horizon of 0.** With `getperformance = 1` and `forecastingperiod = 0` the MATLAB function stops on an empty index; the port returns the calibration results and empty scores.
 - **`plot_SW_subepidemic`.** The MATLAB function has no case for the models 0 (generalized growth) and 5 (Gompertz) and prints a note when a value is missing. The port draws all six models and raises `SpatialWave:PlotInput` for a missing value.
 - **`make_readme_figures`.** It also saves the ensemble figure (500) as `ensemble_forecasts.png`. `ensembles.png` is figure 11 (the ranked forecasts), as in MATLAB.
 - **Messages.** Texts name the MATLAB files (`options.m`, `options_fit_settings_sw.m`) where the setting lives in MATLAB; in Python the same setting is a field of the options object or a key of `fit_settings`. The screen prints one line per fitted candidate.

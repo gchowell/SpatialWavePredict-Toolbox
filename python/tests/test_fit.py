@@ -481,3 +481,31 @@ def test_fit_recovers_a_noise_free_generalized_richards_curve():
     for flag1 in (4, 1):
         q = _grm_problem(flag1)
         assert sw.fitSpatialWaveModel(q.context, q.z0, q.LB, q.UB, q.isLog, None, 4, q.S)[1] > 1e-4 * np.sum(q.y**2)
+
+
+@pytest.mark.parametrize("method,span", [(0, 7), (0, 1), (1, 7)])
+def test_bootstrap_uses_the_same_observation_preprocessing(method, span):
+    q = _problem(method1=method)
+    draws = np.column_stack([q.y, q.y + np.arange(len(q.y)) % 5])
+    q.context.smoothingSpan = span
+    P = TRUTH.copy()
+    _, diag = sw.spatialWaveBootstrapRefits(q.context, draws, P, P, P, q.isLog, [[P], [P]], q.S)
+    for j in range(2):
+        target, _ = sw.spatialWaveFitSeries(draws[:, j], span, method, q.S)
+        expected, detail = sw.spatialWaveObjective(P, Struct(q.context, ydata=target))
+        assert detail.success
+        assert diag.fval[j] == pytest.approx(expected)
+
+
+def test_one_component_decline_is_not_applicable():
+    rng = np.random.default_rng(124)
+    draws = rng.uniform(1, 3, (30, 7))
+    draws[:, 4] = draws[:, 0]
+    lb = np.ones(7)
+    ub = np.full(7, 4.)
+    report = sw.spatialWaveIdentifiability(draws, lb, ub, patchCap=1)
+    q = report.name.index("q")
+    assert report.verdict[q] == "not applicable" and report.nFree == 6
+    assert np.isnan(report.CI_LB[q]) and np.isnan(report.correlation[q]).all()
+    other = sw.spatialWaveIdentifiability(draws, lb, ub, patchCap=2)
+    assert other.nFree == 7 and other.correlation[0,q] == pytest.approx(1)

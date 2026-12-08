@@ -90,6 +90,8 @@ datatype=datatype_INP;
 datevecfirst1=datevecfirst1_INP;
 
 datevecend1=datevecend1_INP;
+requestedFirstDate=datevecfirst1;
+requestedVerificationDate=datevecend1;
 
 cumulative1=cumulative1_INP;
 
@@ -259,6 +261,9 @@ for run_id=-1
         bootstrapDiagnostics=[]; % revision SW-6: likewise
         load (strcat('./output/modifiedLogisticPatch-original-npatchesfixed-',num2str(npatches_fixed),'-onsetfixed-',num2str(onset_fixed),'-typedecline-',num2str(sum(typedecline2)),'-smoothing-',num2str(smoothfactor1),'-',cadfilename2,'-flag1-',num2str(flag1(1)),'-method-',num2str(method1),'-dist-',num2str(dist1),'-calibrationperiod-',num2str(calibrationperiod1),'-rank-',num2str(rankx),'.mat'))
 
+        datevecfirst1=requestedFirstDate;
+        datevecend1=requestedVerificationDate;
+
         % Revision SW-5: day-of-week factors of this fit, estimated again from
         % its calibration data with the fit settings saved in the fit file
         % (not those in force now). weekdayCurve is [] when the fit was made
@@ -269,7 +274,12 @@ for run_id=-1
         % refits and search bounds saved with the fit (no fit is repeated).
         % The file is written again after every ranked model, so it holds
         % all models read so far.
-        piiOne=spatialWaveSavedIdentifiability(Phatss,P0,bootstrapDiagnostics);
+        originNumber = datenum(caddate1,'mm-dd-yyyy');
+        nSnapshot = spatialWaveSnapshotRows(datevecfirst1,DT,caddate1,timelags+size(data1,1));
+        if getperformance && spatialWaveSnapshotRows(datevecfirst1,DT,datevecend1) <= nSnapshot
+            getperformance = 0;
+        end
+        piiOne=spatialWaveSavedIdentifiability(Phatss,P0,bootstrapDiagnostics,modelIdentity.fitResult.patchCap);
         if ~isempty(piiOne)
             piiRanked{end+1}=piiOne; %#ok<AGROW>
             piiRanks(end+1)=rankx; %#ok<AGROW>
@@ -451,7 +461,8 @@ for run_id=-1
        
         % Creating the array with the quantile forecasts 
         combinedQuantiles = [quantilesc; quantilesf];
-        combinedQuantilesTable = array2table(combinedQuantiles, 'VariableNames', quantNamesRanked);
+        [targetKeys,keyNames] = spatialWaveTargetKeys(datevecfirst1,DT,timelags,size(combinedQuantiles,1));
+        combinedQuantilesTable = array2table([combinedQuantiles targetKeys], 'VariableNames', [quantNamesRanked keyNames]);
         
         % Saving the results 
          writetable(combinedQuantilesTable,strcat('./output/quantile-ranked(', num2str(rank1),')-',spatialWaveOutputTag(),'onsetfixed-',num2str(onset_fixed),'-typedecline-',num2str(sum(typedecline2)),'-flag1-',num2str(flag1(1)),'-method-',num2str(method1),'-dist-',num2str(dist1),'-horizon-',num2str(forecastingperiod),'-',cadtemporal,'-',caddisease,'-',datatype,'-',cadregion,'-area-',num2str(outbreakx),'-',caddate1,'.csv'))
@@ -621,8 +632,8 @@ for run_id=-1
             h=area(timevect2',[LB1' UB1'-LB1'])
             hold on
 
-            h(1).FaceColor = [1 1 1];
-            h(2).FaceColor = [0.8 0.8 0.8];
+            set(h(1),'FaceColor',[1 1 1]);
+            set(h(2),'FaceColor',[0.8 0.8 0.8]);
 
             %line1=plot(timevect2,quantile(curvesforecasts2',0.5),'r-')
 
@@ -739,10 +750,9 @@ for run_id=-1
             % <============================== Save file with forecast ======================================>
             % <=============================================================================================>
 
-            forecastdata=[str2num(datestr((datenumIni:DT:datenumEnd)','yyyy')) str2num(datestr((datenumIni:DT:datenumEnd)','mm')) str2num(datestr((datenumIni:DT:datenumEnd)','dd')) [data1(:,2);data2] median(curvesforecasts2,2) LB1' UB1'];
+            forecastdata=[targetKeys [data1(:,2);data2] median(curvesforecasts2,2) LB1' UB1'];
 
-            T = array2table(forecastdata);
-            T.Properties.VariableNames(1:7) = {'year','month','day','data','median','LB','UB'};
+            T = array2table(forecastdata,'VariableNames',[keyNames {'data','median','LB','UB'}]);
             T = addForecastMedians(T,median(curvesforecasts1,2),true);
             writetable(T,strcat('./output/ranked(', num2str(rank1),')-',spatialWaveOutputTag(),'onsetfixed-',num2str(onset_fixed),'-typedecline-',num2str(sum(typedecline2)),'-flag1-',num2str(flag1(1)),'-method-',num2str(method1),'-dist-',num2str(dist1),'-horizon-',num2str(forecastingperiod),'-',cadtemporal,'-',caddisease,'-',datatype,'-',cadregion,'-area-',num2str(outbreakx),'-',caddate1,'.csv'))
 
@@ -757,10 +767,9 @@ for run_id=-1
             % <============================== Save file with forecast ======================================>
             % <=============================================================================================>
 
-            forecastdata=[str2num(datestr((datenumIni:DT:datenumEnd)','yyyy')) str2num(datestr((datenumIni:DT:datenumEnd)','mm')) str2num(datestr((datenumIni:DT:datenumEnd)','dd')) [data1(:,2);zeros(forecastingperiod,1)+NaN] median(curvesforecasts2,2) LB1' UB1'];
+            forecastdata=[targetKeys [data1(:,2);zeros(forecastingperiod,1)+NaN] median(curvesforecasts2,2) LB1' UB1'];
 
-            T = array2table(forecastdata);
-            T.Properties.VariableNames(1:7) = {'year','month','day','data','median','LB','UB'};
+            T = array2table(forecastdata,'VariableNames',[keyNames {'data','median','LB','UB'}]);
             T = addForecastMedians(T,median(curvesforecasts1,2),true);
             writetable(T,strcat('./output/ranked(', num2str(rank1),')-',spatialWaveOutputTag(),'onsetfixed-',num2str(onset_fixed),'-typedecline-',num2str(sum(typedecline2)),'-flag1-',num2str(flag1(1)),'-method-',num2str(method1),'-dist-',num2str(dist1),'-horizon-',num2str(forecastingperiod),'-',cadtemporal,'-',caddisease,'-',datatype,'-',cadregion,'-area-',num2str(outbreakx),'-',caddate1,'.csv'))
 
@@ -794,23 +803,23 @@ for run_id=-1
 
 
             % store metrics for calibration
-            RMSECSS=[RMSECSS;[rankx outbreakx datenum(caddate1) RMSECS_model1(end,end)]];
-            MSECSS=[MSECSS;[rankx outbreakx datenum(caddate1) MSECS_model1(end,end)]];
-            MAECSS=[MAECSS;[rankx outbreakx datenum(caddate1) MAECS_model1(end,end)]];
-            PICSS=[PICSS;[rankx outbreakx datenum(caddate1) PICS_model1(end,end)]];
-            MISCSS=[MISCSS;[rankx outbreakx datenum(caddate1) MISCS_model1(end,end)]];
+            RMSECSS=[RMSECSS;[rankx outbreakx originNumber RMSECS_model1(end,end)]];
+            MSECSS=[MSECSS;[rankx outbreakx originNumber MSECS_model1(end,end)]];
+            MAECSS=[MAECSS;[rankx outbreakx originNumber MAECS_model1(end,end)]];
+            PICSS=[PICSS;[rankx outbreakx originNumber PICS_model1(end,end)]];
+            MISCSS=[MISCSS;[rankx outbreakx originNumber MISCS_model1(end,end)]];
 
-            WISCSS=[WISCSS;[rankx outbreakx datenum(caddate1) WISC(end,end)]];
+            WISCSS=[WISCSS;[rankx outbreakx originNumber WISC(end,end)]];
 
             % store metrics for short-term forecasts
             if forecastingperiod>0
-                RMSEFSS=[RMSEFSS;[rankx outbreakx datenum(caddate1) RMSEFS_model1(end,end)]];
-                MSEFSS=[MSEFSS;[rankx outbreakx datenum(caddate1) MSEFS_model1(end,end)]];
-                MAEFSS=[MAEFSS;[rankx outbreakx datenum(caddate1) MAEFS_model1(end,end)]];
-                PIFSS=[PIFSS;[rankx outbreakx datenum(caddate1) PIFS_model1(end,end)]];
-                MISFSS=[MISFSS;[rankx outbreakx datenum(caddate1) MISFS_model1(end,end)]];
+                RMSEFSS=[RMSEFSS;[rankx outbreakx originNumber RMSEFS_model1(end,end)]];
+                MSEFSS=[MSEFSS;[rankx outbreakx originNumber MSEFS_model1(end,end)]];
+                MAEFSS=[MAEFSS;[rankx outbreakx originNumber MAEFS_model1(end,end)]];
+                PIFSS=[PIFSS;[rankx outbreakx originNumber PIFS_model1(end,end)]];
+                MISFSS=[MISFSS;[rankx outbreakx originNumber MISFS_model1(end,end)]];
 
-                WISFSS=[WISFSS;[rankx outbreakx datenum(caddate1) WISFS(end,end)]];
+                WISFSS=[WISFSS;[rankx outbreakx originNumber WISFS(end,end)]];
 
             end
 
@@ -838,24 +847,24 @@ for run_id=-1
 
 
             %store calibration performance metrics
-            RMSECSS=[RMSECSS;[100+rankx outbreakx datenum(caddate1) RMSECS_model1(end,end)]];
-            MSECSS=[MSECSS;[100+rankx outbreakx datenum(caddate1) MSECS_model1(end,end)]];
-            MAECSS=[MAECSS;[100+rankx outbreakx datenum(caddate1) MAECS_model1(end,end)]];
-            PICSS=[PICSS;[100+rankx outbreakx datenum(caddate1) PICS_model1(end,end)]];
-            MISCSS=[MISCSS;[100+rankx outbreakx datenum(caddate1) MISCS_model1(end,end)]];
+            RMSECSS=[RMSECSS;[100+rankx outbreakx originNumber RMSECS_model1(end,end)]];
+            MSECSS=[MSECSS;[100+rankx outbreakx originNumber MSECS_model1(end,end)]];
+            MAECSS=[MAECSS;[100+rankx outbreakx originNumber MAECS_model1(end,end)]];
+            PICSS=[PICSS;[100+rankx outbreakx originNumber PICS_model1(end,end)]];
+            MISCSS=[MISCSS;[100+rankx outbreakx originNumber MISCS_model1(end,end)]];
 
-            WISCSS=[WISCSS;[100+rankx outbreakx datenum(caddate1) WISC(end,end)]];
+            WISCSS=[WISCSS;[100+rankx outbreakx originNumber WISC(end,end)]];
 
             if forecastingperiod>0
 
                 %store metrics for short-term forecasts
-                RMSEFSS=[RMSEFSS;[100+rankx outbreakx datenum(caddate1) RMSEFS_model1(end,end)]];
-                MSEFSS=[MSEFSS;[100+rankx outbreakx datenum(caddate1) MSEFS_model1(end,end)]];
-                MAEFSS=[MAEFSS;[100+rankx outbreakx datenum(caddate1) MAEFS_model1(end,end)]];
-                PIFSS=[PIFSS;[100+rankx outbreakx datenum(caddate1) PIFS_model1(end,end)]];
-                MISFSS=[MISFSS;[100+rankx outbreakx datenum(caddate1) MISFS_model1(end,end)]];
+                RMSEFSS=[RMSEFSS;[100+rankx outbreakx originNumber RMSEFS_model1(end,end)]];
+                MSEFSS=[MSEFSS;[100+rankx outbreakx originNumber MSEFS_model1(end,end)]];
+                MAEFSS=[MAEFSS;[100+rankx outbreakx originNumber MAEFS_model1(end,end)]];
+                PIFSS=[PIFSS;[100+rankx outbreakx originNumber PIFS_model1(end,end)]];
+                MISFSS=[MISFSS;[100+rankx outbreakx originNumber MISFS_model1(end,end)]];
 
-                WISFSS=[WISFSS;[100+rankx outbreakx datenum(caddate1) WISFS(end,end)]];
+                WISFSS=[WISFSS;[100+rankx outbreakx originNumber WISFS(end,end)]];
             end
 
             % Revision SW-3: the forecast scores of every horizon

@@ -3,7 +3,7 @@
 % <============================================================================>
 
 
-function [outbreakx, caddate1, cadregion, caddisease,datatype, DT, datevecfirst1, datevecend1, numstartpoints,topmodelsx, M,flag1,typedecline2]=options
+function [cumulative1, outbreakx, caddate1, cadregion, caddisease,datatype, DT, datevecfirst1, datevecend1, numstartpoints,topmodelsx, M,flag1,typedecline2]=options
 
 % parameter values for the Spatial wave sub-epidemic framework.
 
@@ -32,9 +32,10 @@ global calibrationperiod1
 % 'cumulative-<cadtemporal>-<caddisease>-<datatype>-<cadregion>-<caddate1>.txt');
 %  For example: 'cumulative-daily-coronavirus-deaths-USA-05-11-2020.txt'
 
+cumulative1=1;
 outbreakx=1;  % identifier for the spatial area of interest
 
-caddate1='11-16-2022';  % time stamp of the data file in format: mm-dd-yyyy
+caddate1='11-15-2022';  % time stamp of the data file in format: mm-dd-yyyy
 
 cadregion='USA'; % string indicating the geographic region of the time series contained in the file (Georgia, USA, World, Asia, Africa, etc.)
 
@@ -52,7 +53,7 @@ end
 
 datevecfirst1=[2022 05 10]; % date corresponding to the first data point in time series data in format [year_number month_number day_number]
 
-datevecend1=[2023 07 20]; % time stamp of the most recent data file in format [year_number month_number day_number]. This data file is used to assess forecast performance
+datevecend1=[2023 06 13]; % time stamp of the most recent data file in format [year_number month_number day_number]. This data file is used to assess forecast performance
 
 
 % <============================================================================>

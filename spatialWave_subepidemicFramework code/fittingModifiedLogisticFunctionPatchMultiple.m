@@ -145,6 +145,7 @@ context=struct('timevect',timevect,'ydata',ydata,'I0',I0, ...
 % <=============================================================================================>
 
 P=P0;
+context.smoothingSpan=fitSeriesInfo.smoothingSpan;
 [fval,rankedDetail]=spatialWaveObjective(P,context);
 if ~rankedDetail.success
     error('SpatialWave:RankedFitInvalid', ...
@@ -257,6 +258,7 @@ end
 acceptedBootstrap=sum(bootstrapDiagnostics.success);
 atLower=sum(abs(Phatss-repmat(LB,M,1))<=1e-6*max(1,abs(repmat(LB,M,1))) & repmat(UB>LB,M,1),1);
 atUpper=sum(abs(Phatss-repmat(UB,M,1))<=1e-6*max(1,abs(repmat(UB,M,1))) & repmat(UB>LB,M,1),1);
+bootstrapDiagnostics.patchCap=patchCap;
 bootstrapDiagnostics.searchLB=LB;
 bootstrapDiagnostics.searchUB=UB;
 bootstrapDiagnostics.searchIsLog=isLog;
@@ -269,7 +271,7 @@ bootstrapDiagnostics.parameterNames={'r','p','a','K','q','alpha','d'};
 % (spatialWaveIdentifiability.m), from the refits just made: PII, share of
 % the search range, share of refits at each bound, Monte Carlo error,
 % verdict per parameter and the pairs of parameters that trade off.
-bootstrapDiagnostics.identifiability=spatialWaveIdentifiability(Phatss,LB,UB,P,fitSettings);
+bootstrapDiagnostics.identifiability=spatialWaveIdentifiability(Phatss,LB,UB,P,fitSettings,[],[],patchCap);
 spatialWavePrintPII(bootstrapDiagnostics.identifiability, ...
     sprintf('Parameter identifiability (PII) of ranked model %d',rank1));
 piiReport=bootstrapDiagnostics.identifiability;

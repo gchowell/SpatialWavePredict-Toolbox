@@ -1212,7 +1212,9 @@ def _refit_task(task):
     """One bootstrap refit (runs on a worker of the pool when useParallel is on)."""
     context, ydata, P, LB, UB, isLog, starts, refitSettings = task
     refitContext = Struct(context)
-    refitContext.ydata = ydata
+    refitContext.ydata = spatialWaveFitSeries(
+        ydata, context.get("smoothingSpan", 1), context.method1, refitSettings
+    )[0]
     Pb, fb, info = fitSpatialWaveModel(refitContext, P, LB, UB, isLog, starts, 0, refitSettings)
     nActiveB = info.nActive
     fallbackB = False
@@ -1441,6 +1443,7 @@ def fittingModifiedLogisticFunctionPatchMultiple(
     # <=============================================================================================>
     # <===== The ranked fit, as it stands =========================================================>
     # <=============================================================================================>
+    context.smoothingSpan = fitSeriesInfo.smoothingSpan
     P = P0
     fval, rankedDetail = spatialWaveObjective(P, context)
     if not rankedDetail.success:
@@ -1535,6 +1538,7 @@ def fittingModifiedLogisticFunctionPatchMultiple(
     free = UB > LB
     atLower = np.sum((np.abs(Phatss - LB) <= 1e-6 * np.maximum(1, np.abs(LB))) & free, axis=0)
     atUpper = np.sum((np.abs(Phatss - UB) <= 1e-6 * np.maximum(1, np.abs(UB))) & free, axis=0)
+    bootstrapDiagnostics.patchCap = patchCap
     bootstrapDiagnostics.searchLB = LB
     bootstrapDiagnostics.searchUB = UB
     bootstrapDiagnostics.searchIsLog = isLog
@@ -1546,7 +1550,7 @@ def fittingModifiedLogisticFunctionPatchMultiple(
     # The identifiability report of this ranked model, from the refits just
     # made: PII, share of the search range, share of refits at each bound,
     # Monte Carlo error, verdict per parameter and the pairs that trade off.
-    bootstrapDiagnostics.identifiability = spatialWaveIdentifiability(Phatss, LB, UB, P, fitSettings)
+    bootstrapDiagnostics.identifiability = spatialWaveIdentifiability(Phatss, LB, UB, P, fitSettings, patchCap=patchCap)
     if verbose:
         spatialWavePrintPII(
             bootstrapDiagnostics.identifiability, "Parameter identifiability (PII) of ranked model %d" % rank1

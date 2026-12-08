@@ -12,7 +12,7 @@ from .aicc import criterion_labels, get_nparams, spatialWaveErrorStructure
 from .errors import SpatialWaveError, spatialWaveWarning
 from .figures import FONT_SIZE
 from .fitting import fittingModifiedLogisticFunctionPatchABC, fittingModifiedLogisticFunctionPatchMultiple
-from .io import OutputNames, load_area_series, save_mat, to_json
+from .io import snapshot_rows, OutputNames, load_area_series, save_mat, to_json
 from .noise import getMeanVarianceRatio
 from .optionsets import options as default_options
 from .optionsets import resolve_options
@@ -180,6 +180,7 @@ def Run_SW_subepidemicFramework(
             "outbreakx = %d, but the data file %s has %d column(s)." % (outbreakx, datafilename1, data.shape[1]),
         )
 
+    snapshot_rows(opts.datevecfirst1, DT, caddate1, data.shape[0])
     os.makedirs(output_dir, exist_ok=True)
     results = []
     outbreak1 = outbreakx

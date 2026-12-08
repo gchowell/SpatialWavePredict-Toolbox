@@ -137,7 +137,7 @@ def test_rank_files_hold_the_accepted_fit_and_its_refits(small):
         assert S.Phatss.shape == (10, 7)
         assert S.curves.shape == (45, 10)
         assert S.data1.shape == (45, 2)
-        assert S.fitRevision == sw.spatialWaveFitRevision() == "SW-13"
+        assert S.fitRevision == sw.spatialWaveFitRevision() == "SW-14"
         np.testing.assert_array_equal(S.P0, r.PS[k - 1])
         assert S.AICc_best == r.RMSES[k - 1, 3]
         assert [S.npatches, S.onset_thr, S.typedecline1] == list(r.RMSES[k - 1, :3])
@@ -370,7 +370,7 @@ def test_plotForecast_files_and_figures(small, small_forecast):
             np.testing.assert_allclose(forecast[:, headers.index("predictive_median")], quantile_rows[-len(group):, 11])
             levels = np.array([.01,.025,.05,.10,.15,.20,.25,.30,.35,.40,.45,.50,
                                .55,.60,.65,.70,.75,.80,.85,.90,.95,.975,.99])
-            err = small_forecast.outputs[5][small_forecast.outputs[5][:, 0] == model, 2][:, None] - quantile_rows[-len(group):]
+            err = small_forecast.outputs[5][small_forecast.outputs[5][:, 0] == model, 2][:, None] - quantile_rows[-len(group):, :23]
             independent = 2*np.mean(np.maximum(levels*err,(levels-1)*err),axis=1)
             np.testing.assert_allclose(group[:, 8], independent, rtol=1e-10, atol=1e-10)
         for single, running in [(10, 11), (12, 13), (14, 15)]:
@@ -586,8 +586,8 @@ def test_estimation_methods_run_end_to_end(tmp_path, method1, dist1, expected_di
         verbose=False,
     )  # fmt: skip
     assert top.shape == (1, 7) and np.all(np.isfinite(top))
-    # r, p, K and q are searched for every candidate (q has no effect on one sub-epidemic), plus alpha and d
-    assert ident[0, 1] == 4 + int(alpha_free) + int(d_free)
+    # One component estimates r, p and K, plus any free dispersion parameters.
+    assert ident[0, 1] == 3 + int(alpha_free) + int(d_free)
     performance = sw.plotFit_SW_subepidemicFramework(
         AREA, ORIGIN, options=options, fit_settings=settings, output_dir=str(tmp_path / "out"), plot=False,
         verbose=False,
@@ -705,6 +705,21 @@ def test_presets_run_end_to_end(tmp_path, preset, area, changes):
             None, None, horizon, 1, options=options, fit_settings=dict(thresholdLowPoints=1), output_dir=out,
             verbose=False,
         )  # fmt: skip
+        if preset == "options_SARS":
+            for model in np.unique(outputs[5][:, 0]):
+                assert outputs[5][outputs[5][:, 0] == model, 2].tolist() == [2, 1, 1, 1]
+            partial = sw.plotForecast_SW_subepidemicFramework(
+                None, None, 16, 1, options=options, fit_settings=dict(thresholdLowPoints=1),
+                output_dir=out, plot=False, verbose=False)
+            for model in np.unique(partial[3][:, 0]):
+                scores = partial[3][partial[3][:, 0] == model]
+                assert np.isfinite(scores[:14, 2:6]).all()
+                assert np.isnan(scores[14:, 2:6]).all()
+        if preset == "options_yearly":
+            for prefix in ("ranked(1)-", "quantile-ranked(1)-", "Ensemble(2)-", "quantile-Ensemble(2)-"):
+                header, rows = readtable(_files(out, prefix + "*.csv")[0])
+                assert rows[-horizon:, header.index("year")].tolist() == [2050, 2051, 2052, 2053]
+                assert "month" not in header
         assert outputs[0].shape[0] == r.RMSES.shape[0]
         performance = sw.plotFit_SW_subepidemicFramework(
             None, None, options=options, fit_settings=dict(thresholdLowPoints=1), output_dir=out, verbose=False
@@ -718,10 +733,10 @@ def test_presets_run_end_to_end(tmp_path, preset, area, changes):
 def test_missing_preset_file_is_reported(tmp_path):
     with pytest.raises((sw.SpatialWaveError, FileNotFoundError)) as e:
         sw.Run_SW_subepidemicFramework(
-            None, None, options=sw.options_SARS2003Singapore(), output_dir=str(tmp_path / "out"), plot=False,
+            None, None, options=sw.options_SARS().replace(caddate1="02-05-2003"), output_dir=str(tmp_path / "out"), plot=False,
             verbose=False,
         )  # fmt: skip
-    assert "daily-coronavirus-cases-Singapore-02-05-2003.txt" in str(e.value)
+    assert "daily-SARS-cases-Singapore-02-05-2003.txt" in str(e.value)
 
 
 def test_driver_guards(tmp_path):
@@ -890,3 +905,21 @@ def test_rolling_forecast_input_checks(rolling, tmp_path):
     assert "SpatialWave:RollingDateSkipped" in _identifiers(caught)
     assert R.scores.shape == (0, 8) and R.status[0, 4] == 0 and R.notes[0].startswith("skipped")
     assert not os.path.isdir(str(tmp_path / "input")) or not os.listdir(str(tmp_path / "input"))
+
+
+def test_final_sars_snapshot_is_unscored_and_legacy_file_rejected(tmp_path):
+    options = sw.options_SARS().replace(B=4, numstartpoints=2, npatches_fixed=1, topmodelsx=1)
+    settings = dict(useParallel=False, rngSeed=42)
+    kwargs = dict(options=options, fit_settings=settings, output_dir=str(tmp_path), plot=False, verbose=False)
+    with pytest.raises(sw.SpatialWaveError, match="SnapshotDateMismatch"):
+        sw.Run_SW_subepidemicFramework(1, "02-25-2003", **kwargs)
+    sw.Run_SW_subepidemicFramework(1, "05-05-2003", **kwargs)
+    result = sw.plotForecast_SW_subepidemicFramework(1, "05-05-2003", 4, 1, **kwargs)
+    assert result[3].size == 0
+    for prefix in ("ranked(1)-", "quantile-ranked(1)-"):
+        names, rows = readtable(_files(tmp_path, prefix + "*.csv")[0])
+        assert rows[-4:, names.index("year")].tolist() == [2003]*4
+        assert rows[-4:, names.index("month")].tolist() == [5]*4
+        assert rows[-4:, names.index("day")].tolist() == [6, 7, 8, 9]
+        if "data" in names:
+            assert np.isnan(rows[-4:, names.index("data")]).all()

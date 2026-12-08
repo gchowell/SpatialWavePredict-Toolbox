@@ -1,4 +1,4 @@
-function pii = spatialWaveSavedIdentifiability(Phatss, P0, bootstrapDiagnostics)
+function pii = spatialWaveSavedIdentifiability(Phatss, P0, bootstrapDiagnostics, patchCap)
 %SPATIALWAVESAVEDIDENTIFIABILITY Identifiability report of a saved fit.
 %   pii = spatialWaveSavedIdentifiability(Phatss, P0, bootstrapDiagnostics)
 %   computes spatialWaveIdentifiability.m from what the file of a ranked
@@ -20,5 +20,9 @@ if ~(isnumeric(Phatss) && size(Phatss,2)==7 && size(Phatss,1)>=1 && numel(P0)==7
         numel(bootstrapDiagnostics.searchLB)==7 && numel(bootstrapDiagnostics.searchUB)==7)
     return
 end
-pii = spatialWaveIdentifiability(Phatss,bootstrapDiagnostics.searchLB,bootstrapDiagnostics.searchUB,P0);
+if nargin<4
+    patchCap = [];
+    if isfield(bootstrapDiagnostics,'patchCap'), patchCap = bootstrapDiagnostics.patchCap; end
+end
+pii = spatialWaveIdentifiability(Phatss,bootstrapDiagnostics.searchLB,bootstrapDiagnostics.searchUB,P0,[],[],[],patchCap);
 end

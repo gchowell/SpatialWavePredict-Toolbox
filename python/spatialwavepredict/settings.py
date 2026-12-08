@@ -67,7 +67,7 @@ def spatialWaveFitRevision():
     model (flag1 = 2) is ``r C^p (1 - (C/K)^a)``; fits with another flag1 do
     not change.
     """
-    return "SW-13"
+    return "SW-14"
 
 
 def options_fit_settings_sw():

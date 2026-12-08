@@ -130,7 +130,11 @@ forecast1=[ensMedian ensLimits(:,3) ensLimits(:,1)];
 
 modelMedian = spatialWaveWeightedQuantile(curvesforecasts1,0.5,ensWeights1);
 pointForecast = [];
-if nargout >= 16 && getperformance && forecastingperiod>0
+nSnapshot = spatialWaveSnapshotRows(datevecfirst1,DT,caddate1,timelags+size(data1,1));
+    if getperformance && spatialWaveSnapshotRows(datevecfirst1,DT,datevecend1) <= nSnapshot
+        getperformance = 0;
+    end
+    if nargout >= 16 && getperformance && forecastingperiod>0
     rows = size(data1,1)+(1:forecastingperiod);
     pointForecast = modelMedian(rows);
 end
@@ -141,7 +145,8 @@ end
        
  % Creating the array with the quantile forecasts 
  combinedQuantiles = [quantilesc; quantilesf];
- combinedQuantilesTable = array2table(combinedQuantiles, 'VariableNames', quantNamesRanked);
+ [targetKeys,keyNames] = spatialWaveTargetKeys(datevecfirst1,DT,timelags,size(combinedQuantiles,1));
+    combinedQuantilesTable = array2table([combinedQuantiles targetKeys], 'VariableNames', [quantNamesRanked keyNames]);
         
  % Saving the results 
  writetable(combinedQuantilesTable,strcat('./output/quantile-Ensemble(',num2str(topmodels1(end)),')-',spatialWaveOutputTag(),'onsetfixed-',num2str(onset_fixed),'-typedecline-',num2str(sum(typedecline2)),'-flag1-',num2str(flag1(1)),'-method-',num2str(method1),'-dist-',num2str(dist1),'-horizon-',num2str(forecastingperiod),'-weight_type-',num2str(weight_type1),'-',cadtemporal,'-',caddisease,'-',datatype,'-',cadregion,'-area-',num2str(outbreakx),'-',caddate1,'.csv'))
@@ -171,8 +176,8 @@ if printscreen1
     h=area(timevect2',[LB1' UB1'-LB1']);
     hold on
 
-    h(1).FaceColor = [1 1 1];
-    h(2).FaceColor = [0.8 0.8 0.8];
+    set(h(1),'FaceColor',[1 1 1]);
+    set(h(2),'FaceColor',[0.8 0.8 0.8]);
 
     %line1=plot(timevect2,quantile(curvesforecasts2',0.5),'r-')
 
@@ -336,10 +341,9 @@ if getperformance
     % <=============================================================================================>
     % <============================== Save file with forecast ======================================>
     % <=============================================================================================>
-    forecastdata=[str2num(datestr((datenumIni:DT:datenumEnd)','yyyy')) str2num(datestr((datenumIni:DT:datenumEnd)','mm')) str2num(datestr((datenumIni:DT:datenumEnd)','dd')) [data1(:,2);data2] ensMedian LB1' UB1'];
+    forecastdata=[targetKeys [data1(:,2);data2] ensMedian LB1' UB1'];
 
-    T = array2table(forecastdata);
-    T.Properties.VariableNames(1:7) = {'year','month','day','data','median','LB','UB'};
+    T = array2table(forecastdata,'VariableNames',[keyNames {'data','median','LB','UB'}]);
     T = addForecastMedians(T,modelMedian,true);
 
     writetable(T,strcat('./output/Ensemble(',num2str(topmodels1(end)),')-',spatialWaveOutputTag(),'onsetfixed-',num2str(onset_fixed),'-typedecline-',num2str(sum(typedecline2)),'-flag1-',num2str(flag1(1)),'-method-',num2str(method1),'-dist-',num2str(dist1),'-horizon-',num2str(forecastingperiod),'-weight_type-',num2str(weight_type1),'-',cadtemporal,'-',caddisease,'-',datatype,'-',cadregion,'-area-',num2str(outbreakx),'-',caddate1,'.csv'))
@@ -364,10 +368,9 @@ else
     % <=============================================================================================>
     % <============================== Save file with forecast ======================================>
     % <=============================================================================================>
-    forecastdata=[str2num(datestr((datenumIni:DT:datenumEnd)','mm')) str2num(datestr((datenumIni:DT:datenumEnd)','dd')) [data1(:,2);zeros(forecastingperiod,1)+NaN] ensMedian LB1' UB1'];
+    forecastdata=[targetKeys [data1(:,2);zeros(forecastingperiod,1)+NaN] ensMedian LB1' UB1'];
 
-    T = array2table(forecastdata);
-    T.Properties.VariableNames(1:6) = {'month','day','data','median','LB','UB'};
+    T = array2table(forecastdata,'VariableNames',[keyNames {'data','median','LB','UB'}]);
     T = addForecastMedians(T,modelMedian,true);
 
     writetable(T,strcat('./output/Ensemble(',num2str(topmodels1(end)),')-',spatialWaveOutputTag(),'onsetfixed-',num2str(onset_fixed),'-typedecline-',num2str(sum(typedecline2)),'-flag1-',num2str(flag1(1)),'-method-',num2str(method1),'-dist-',num2str(dist1),'-horizon-',num2str(forecastingperiod),'-weight_type-',num2str(weight_type1),'-',cadtemporal,'-',caddisease,'-',datatype,'-',cadregion,'-area-',num2str(outbreakx),'-',caddate1,'.csv'))
