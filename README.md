@@ -4,6 +4,8 @@ SpatialWavePredict is a MATLAB toolbox for fitting epidemic curves and generatin
 
 The toolbox ranks fitted models by the corrected Akaike information criterion (AICc) for likelihood fits and by a penalized Pearson statistic for method 2. It generates individual and ensemble forecasts, and scores them against a flat baseline. It also reports practical parameter identifiability and estimates the effective reproduction number from the fitted incidence curve.
 
+**Version 2.1.0** (fit revision `SW-15`). Changes by release are in the [changelog](CHANGELOG.md).
+
 [Quick start](#quick-start) · [Use your own data](#use-your-own-data) · [Model and settings](#model-and-settings) · [Evaluate forecasts](#evaluate-forecasts-across-dates) · [Parameter identifiability](#parameter-identifiability) · [Reproduction number](#effective-reproduction-number) · [Output files](#output-files) · [Python version](#python-version) · [Citation](#citation)
 
 ## Quick start
