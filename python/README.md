@@ -205,7 +205,7 @@ The tests include ports of the MATLAB test folder: `spatialWaveSelfCheck` (45 ch
 
 No MATLAB was available where the port was written. The comparison rests on the numbers the repository shows for the quick start.
 
-The figure and the values below are those of revision SW-12 (figures of 2026-12-05); revision SW-13 changes only fits with `flag1 = 2`, which the quick start does not use. Before that revision the AICc of the same four models was 1343.27, 1345.32, 1346.88 and 1353.92.
+The MATLAB figure and its values below are those of revision SW-12 (figures of 2026-12-05); revision SW-13 changes only fits with `flag1 = 2`, which the quick start does not use. The Python fit, its figures in [`docs/images`](docs/images) and the forecast scores below were made again with revision SW-15 (2026-12-10): the search finds the same models with the same AICc as under SW-12, and the forecast scores differ from those of the SW-12 run. Before revision SW-12 the AICc of the same four models was 1343.27, 1345.32, 1346.88 and 1353.92.
 
 - **Data checks.** The two README values hold: the flat baseline is 23,802.14 cases per day and its MAE over the 30 days after May 11 is 2,956.69.
 - **Ranked models.** The four models of [`docs/images/rankings.png`](../docs/images/rankings.png) are in the Python search with the same number of active sub-epidemics, onset threshold and AICc, to every digit the figure prints:
@@ -217,7 +217,7 @@ The figure and the values below are those of revision SW-12 (figures of 2026-12-
 | 3 | 6 | 220.6997 | 1220.62 | 1220.6234 | 4 |
 | 4 | 6 | 220.6997 | 1227.57 | 1227.5676 | (5th in the search) |
 
-- **One more model.** For the candidate with six sub-epidemics, power-law decline and C_thr = 73.0406, the Python search found a minimum with AICc 1202.16, lower than any model of the MATLAB figure: r = 0.549882, p = 0.924343, K = 328101.7, q = 0.210030 (sum of squared errors 4.1138e7 against the 7-day moving average). It is ranked model 1 of the Python fit. One of the 22 local runs of that candidate ended there, so a search can miss it; whether the MATLAB search reaches it has not been checked. The AICc was confirmed with the second simulator. This model fits the calibration period best and forecasts worst: over the 30 days its WIS is 2.9 times the baseline's, while ranked models 2 and 3 (MATLAB's 1 and 2) score 0.45 and 0.43, and with Akaike weights the ensembles follow ranked model 1.
+- **One more model.** For the candidate with six sub-epidemics, power-law decline and C_thr = 73.0406, the Python search found a minimum with AICc 1202.16, lower than any model of the MATLAB figure: r = 0.549882, p = 0.924343, K = 328101.7, q = 0.210030 (sum of squared errors 4.1138e7 against the 7-day moving average). It is ranked model 1 of the Python fit. One of the 22 local runs of that candidate ended there, so a search can miss it; whether the MATLAB search reaches it has not been checked. The AICc was confirmed with the second simulator. This model fits the calibration period best and forecasts worst: over the 30 days its WIS is 3.1 times the baseline's, while ranked models 2 and 3 (MATLAB's 1 and 2) score 0.44 and 0.42, and with Akaike weights the ensembles follow ranked model 1.
 
 [`docs/validation/quickstart_vs_matlab.py`](docs/validation/quickstart_vs_matlab.py) repeats the comparison; its output is in [`quickstart_vs_matlab.txt`](docs/validation/quickstart_vs_matlab.txt).
 

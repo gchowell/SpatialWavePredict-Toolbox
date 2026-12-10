@@ -1,5 +1,5 @@
 SpatialWavePredict quick start: Python port against the MATLAB toolbox
-area 52, data to 05-11-2020, shipped options (seed 1), fit revision SW-12
+area 52, data to 05-11-2020, shipped options (seed 1), fit revision SW-15
 
 1. Data checks of the main README (independent of the optimizer and the bootstrap)
    flat baseline, cases per day     MATLAB 23802.14   Python 23802.14   ok
@@ -40,10 +40,10 @@ area 52, data to 05-11-2020, shipped options (seed 1), fit revision SW-12
 5. Forecast scores over 30 days (Python; random numbers differ from MATLAB's)
    model                 MAE   coverage %        WIS WIS/baseline
    baseline          2956.69        100.0    3463.47         1.00
-   ranked 1         13086.05         36.7   10044.84         2.90
-   ranked 2          2525.70         96.7    1558.31         0.45
-   ranked 3          2241.46         86.7    1481.85         0.43
-   ranked 4          4305.57         96.7    2592.43         0.75
-   Ensemble(2)      13085.19         36.7   10031.99         2.90
-   Ensemble(3)      13084.87         36.7   10027.69         2.90
-   Ensemble(4)      13084.72         36.7   10026.26         2.89
+   ranked 1         13132.62         23.3   10745.61         3.10
+   ranked 2          2480.82         96.7    1518.41         0.44
+   ranked 3          2169.55         86.7    1442.09         0.42
+   ranked 4          5888.58         83.3    3708.30         1.07
+   Ensemble(2)      13131.90         23.3   10733.49         3.10
+   Ensemble(3)      13131.53         23.3   10728.29         3.10
+   Ensemble(4)      13131.27         23.3   10727.24         3.10
