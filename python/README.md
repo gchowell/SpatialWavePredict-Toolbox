@@ -205,7 +205,7 @@ The tests include ports of the MATLAB test folder: `spatialWaveSelfCheck` (45 ch
 
 No MATLAB was available where the port was written. The comparison rests on the numbers the repository shows for the quick start.
 
-The MATLAB figure and its values below are those of revision SW-12 (figures of 2026-12-05); revision SW-13 changes only fits with `flag1 = 2`, which the quick start does not use. The Python fit, its figures in [`docs/images`](docs/images) and the forecast scores below were made again with revision SW-15 (2026-12-10): the search finds the same models with the same AICc as under SW-12, and the forecast scores differ from those of the SW-12 run. Before revision SW-12 the AICc of the same four models was 1343.27, 1345.32, 1346.88 and 1353.92.
+The MATLAB figure, the Python fit, its figures in [`docs/images`](docs/images) and the forecast scores below were made with revision SW-15 (2026-12-10). The four models and their AICc, below, are unchanged since revision SW-12 in both; the Python forecast scores differ from those of its SW-12 run. Before revision SW-12 the AICc of the same four models was 1343.27, 1345.32, 1346.88 and 1353.92.
 
 - **Data checks.** The two README values hold: the flat baseline is 23,802.14 cases per day and its MAE over the 30 days after May 11 is 2,956.69.
 - **Ranked models.** The four models of [`docs/images/rankings.png`](../docs/images/rankings.png) are in the Python search with the same number of active sub-epidemics, onset threshold and AICc, to every digit the figure prints:

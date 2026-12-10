@@ -20,8 +20,8 @@ Run from the ``python`` folder (the fit takes several minutes)::
 
 The comparison is printed and written to docs/validation/quickstart_vs_matlab.txt.
 
-The figure and the values below are those of fit revision SW-12 (figures of
-2026-12-05). Before that revision the AICc of the same four models was
+The figure was made again with fit revision SW-15 (2026-12-10). Its values,
+below, are unchanged since revision SW-12. Before that revision the AICc of the same four models was
 1343.27, 1345.32, 1346.88 and 1353.92 (n*log(SSE) for all n points).
 """
 
