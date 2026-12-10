@@ -223,7 +223,7 @@ def _localRanks(x):
 _NAMES = ["r", "p", "a", "K", "q", "alpha", "d"]
 
 
-def spatialWaveIdentifiability(Phatss, LB, UB, P0=None, settings=None, B2=None, boundHitTol=None, patchCap=None):
+def spatialWaveIdentifiability(Phatss, LB, UB, P0=None, settings=None, B2=None, boundHitTol=None, patchCap=None, flag1=None):
     """Identifiability report of one ranked model.
 
     Port of ``spatialWaveIdentifiability.m``.
@@ -358,8 +358,11 @@ def spatialWaveIdentifiability(Phatss, LB, UB, P0=None, settings=None, B2=None, 
         else:
             verdict = "identified"
         pii.verdict.append(verdict)
-    if patchCap == 1:
-        k = pii.name.index("q")
+    inapplicable = ("q",) if patchCap == 1 else ()
+    if flag1 == 0:
+        inapplicable = ("K", "q")
+    for name in inapplicable:
+        k = pii.name.index(name)
         pii.verdict[k] = "not applicable"
         for field in _PII_COLUMNS:
             pii[field][k] = np.nan
@@ -415,6 +418,7 @@ def spatialWaveSavedIdentifiability(Phatss, P0, bootstrapDiagnostics, settings=N
     return spatialWaveIdentifiability(
         Phatss, bootstrapDiagnostics["searchLB"], bootstrapDiagnostics["searchUB"], P0, resolve_fit_settings(settings),
         patchCap=bootstrapDiagnostics.get("patchCap") if patchCap is None else patchCap,
+        flag1=bootstrapDiagnostics.get("growthModel"),
     )
 
 

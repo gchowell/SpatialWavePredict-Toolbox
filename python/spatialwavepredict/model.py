@@ -623,7 +623,7 @@ def simulateSpatialWave(
         and ``nSegments``.
 
     Sub-epidemics are activated in order; a sub-epidemic is activated only
-    after its predecessor. When ``onset_thr > K`` no second sub-epidemic
+    after its predecessor. For capacity-limited kernels, when ``onset_thr > K`` no second sub-epidemic
     starts: the first one cannot reach the threshold. With ``onset_thr <= 1``
     every sub-epidemic starts at once, because a seed of one case already
     meets the threshold.
@@ -686,7 +686,7 @@ def simulateSpatialWave(
 
     # A threshold above the size of the first (largest) sub-epidemic can
     # never start a second one.
-    wavePossible = onset_fixed == 0 and onset_thr <= K
+    wavePossible = onset_fixed == 0 and (flag1 == 0 or onset_thr <= K)
     if not wavePossible:
         extraPatches = 0
     Ks = spatialWaveSizes(K, q, capFit + extraPatches, typedecline1)

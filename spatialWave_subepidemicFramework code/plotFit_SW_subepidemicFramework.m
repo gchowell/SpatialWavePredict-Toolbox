@@ -216,8 +216,11 @@ for rank1=topmodels1
 
     MCSE=[std(Phatss(:,1))/sqrt(M) std(Phatss(:,2))/sqrt(M) std(Phatss(:,3))/sqrt(M) std(Phatss(:,4))/sqrt(M) std(Phatss(:,5))/sqrt(M) std(Phatss(:,6))/sqrt(M) std(Phatss(:,7))/sqrt(M)];
 
-    singleComponent = modelIdentity.fitResult.patchCap == 1;
-    if singleComponent
+    hasDecline = flag1~=0 && modelIdentity.fitResult.patchCap>1;
+    if flag1==0
+        param_K0(:)=NaN; MCSE(4)=NaN;
+    end
+    if ~hasDecline
         param_q(:) = NaN;
         MCSE(5) = NaN;
     end
@@ -286,24 +289,28 @@ for rank1=topmodels1
 
 
     subplot(2,4,3)
-    hist(Phatss(:,4))
-    xlabel('K')
-    hold on
-    title(cad4)
+    if flag1==0
+        axis off
+        title('K (not applicable)')
+    else
+        hist(Phatss(:,4))
+        xlabel('K')
+        hold on
+        title(cad4)
 
-    line2=[param_K0(1,2) 10;param_K0(1,3) 10];
+        line2=[param_K0(1,2) 10;param_K0(1,3) 10];
 
-    line1=plot(line2(:,1),line2(:,2),'r--');
-    set(line1,'LineWidth',2)
+        line1=plot(line2(:,1),line2(:,2),'r--');
+        set(line1,'LineWidth',2)
 
-    fittedK=localFittedLine(P0,4,120);
-    axis([min(param_K0(1,2),fittedK)-50 max(param_K0(1,3),fittedK)+50 0 120])
-
+        fittedK=localFittedLine(P0,4,120);
+        axis([min(param_K0(1,2),fittedK)-50 max(param_K0(1,3),fittedK)+50 0 120])
+    end
     set(gca,'FontSize', 16);
     set(gcf,'color','white')
 
     subplot(2,4,4)
-    if singleComponent
+    if ~hasDecline
         axis off
         title('q (not applicable)')
     else
@@ -584,6 +591,12 @@ for rank1=topmodels1
     % histogram of the predicted distribution of the number of subepidemics and epidemic
     % wave size
 
+    if flag1==0
+        % Generalized growth has no capacity-based final-size summary.
+        numsubepidemicss(end+1,:)=[rank1 NaN NaN NaN];
+        totepisizess(end+1,:)=[rank1 NaN NaN NaN];
+        continue
+    end
     numsubepidemics1=[];
 
     totepisize1=[];

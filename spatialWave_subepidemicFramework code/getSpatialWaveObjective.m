@@ -1,10 +1,12 @@
-function [objfunction,yfit] = getSpatialWaveObjective(ydata,yfit,method1,alpha,d)
+function [objfunction,yfit] = getSpatialWaveObjective(ydata,yfit,method1,alpha,d,conditionNB)
 %GETSPATIALWAVEOBJECTIVE Shared legacy scoring of one incidence curve.
 % This is the original objective arithmetic, including zero replacement,
 % the negative-binomial sums (now vectorized) and omitted likelihood constants.
-% It intentionally does not change the estimator or its data conventions.
+% Set conditionNB=true to exclude the initializing observation for methods 3-5.
+% The default evaluates all supplied observations.
 % The second output is the effective curve used for scoring (zeros -> .001).
 
+if nargin<6, conditionNB=false; end
 eps=0.001;
 
 %%MLE expression
@@ -43,7 +45,8 @@ else
             % and no loop over the counts (spatialWaveNegativeBinomialNLL.m,
             % from the SubEpiPredict toolbox). The loop made one pass per
             % case per observation, which was very slow for large counts.
-            objfunction=spatialWaveNegativeBinomialNLL(ydata,yfit,alpha,d,method1);
+            first=1+logical(conditionNB);
+            objfunction=spatialWaveNegativeBinomialNLL(ydata(first:end),yfit(first:end),alpha,d,method1);
 
         case 6 % Sum of Absolute Deviations (SAD)
 

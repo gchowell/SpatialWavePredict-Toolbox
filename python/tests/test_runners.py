@@ -137,7 +137,7 @@ def test_rank_files_hold_the_accepted_fit_and_its_refits(small):
         assert S.Phatss.shape == (10, 7)
         assert S.curves.shape == (45, 10)
         assert S.data1.shape == (45, 2)
-        assert S.fitRevision == sw.spatialWaveFitRevision() == "SW-14"
+        assert S.fitRevision == sw.spatialWaveFitRevision() == "SW-15"
         np.testing.assert_array_equal(S.P0, r.PS[k - 1])
         assert S.AICc_best == r.RMSES[k - 1, 3]
         assert [S.npatches, S.onset_thr, S.typedecline1] == list(r.RMSES[k - 1, :3])

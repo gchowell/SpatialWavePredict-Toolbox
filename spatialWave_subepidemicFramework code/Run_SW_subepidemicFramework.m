@@ -187,23 +187,6 @@ typedecline2=typedecline2_INP; % 1=exponential decline in subepidemic size; 2=po
 
 
 
-% <===========================================================================================================>
-% <====== Check that the number of estimated parameters is smaller than the number of data points= ===========>
-% <===========================================================================================================>
-
-numparams=get_nparams(method1,dist1,npatches_fixed,flag1,1,onset_fixed);
-
-numparams
-calibrationperiod1
-
-if numparams>=calibrationperiod1
-
-    error("Number of estimated parameters should be smaller than the calibration period. Consider increasing the length of the calibration period.")
-
-end
-
-
-
 % <==============================================================================>
 % <============ Load data and proceed to parameter estimation ================================>
 % <==============================================================================>
@@ -325,6 +308,13 @@ for outbreak1=outbreakx
     % <=============================================================================================>
 
     if length(data1)<8
+        % Distinguish an insufficient configured window from a short series.
+        [lower,upper]=spatialWaveSearchSpace(data1,flag1,method1,fitSettings);
+        k=get_nparams(method1,dist1,1,flag1,1,onset_fixed,upper>lower);
+        if calibrationperiod1-1<=k+1
+            error('SpatialWave:TooManyParameters', ...
+                'The calibration period must contain at least %d observations for this model.',k+3);
+        end
         length(data1)
         'small number of data points..'
         continue

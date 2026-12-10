@@ -24,5 +24,7 @@ if nargin<4
     patchCap = [];
     if isfield(bootstrapDiagnostics,'patchCap'), patchCap = bootstrapDiagnostics.patchCap; end
 end
-pii = spatialWaveIdentifiability(Phatss,bootstrapDiagnostics.searchLB,bootstrapDiagnostics.searchUB,P0,[],[],[],patchCap);
+flag1=[];
+if isfield(bootstrapDiagnostics,'growthModel'), flag1=bootstrapDiagnostics.growthModel; end
+pii = spatialWaveIdentifiability(Phatss,bootstrapDiagnostics.searchLB,bootstrapDiagnostics.searchUB,P0,[],[],[],patchCap,flag1);
 end

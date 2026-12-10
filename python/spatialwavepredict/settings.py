@@ -67,7 +67,7 @@ def spatialWaveFitRevision():
     model (flag1 = 2) is ``r C^p (1 - (C/K)^a)``; fits with another flag1 do
     not change.
     """
-    return "SW-14"
+    return "SW-15"
 
 
 def options_fit_settings_sw():
@@ -486,7 +486,7 @@ def checkSpatialWaveSettings(S):
         spatialWaveWarning(
             "SpatialWave:GGMWave",
             "flag1 = 0 (GGM) has no sub-epidemic size, so sizes cannot decline along a wave: "
-            "candidates with a threshold above 1 have a single sub-epidemic.",
+            "successive components activate when the preceding trajectory reaches the threshold.",
         )
     if problems:
         raise SpatialWaveError(

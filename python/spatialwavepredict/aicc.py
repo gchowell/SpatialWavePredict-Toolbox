@@ -14,46 +14,26 @@ from .errors import SpatialWaveError
 from .likelihood import getSpatialWaveObjective
 from .utils import Struct
 
-_GROWTH_PARAMETERS = {0: 2, 1: 3, 2: 4, 3: 2, 4: 3, 5: 2}  # GGM, GLM, GRM, logistic, Richards, Gompertz
+def get_nparams(method1, dist1, npatches, flag1, fixI0, onset_fixed, freeMask=None):
+    """Count estimated coordinates and profiled parameters for this candidate.
 
-
-def get_nparams(method1, dist1, npatches, flag1, fixI0, onset_fixed):
-    """Number of estimated parameters of a spatial wave model.
-
-    Port of ``get_nparams.m``. The growth parameters are shared by all
-    sub-epidemics, so they are counted once: GGM 2, GLM 3, GRM 4, logistic 2,
-    Richards 3, Gompertz 2. A wave of more than one sub-epidemic adds the
-    decline rate q and, when the onsets are not fixed, the threshold C_thr.
-    Plus 1 when the initial value is estimated (``fixI0 = 0``), and the
-    parameters of the error structure: 1 for the residual variance of least
-    squares (method 0, whatever dist1 is), 1 for alpha (methods 3 and 4), 2 for alpha and d (method 5),
-    1 for the Laplace scale (method 6).
+    freeMask is UB > LB for [r, p, a, K, q, alpha, d]. If omitted, use
+    the default free coordinates for the kernel and likelihood. The onset
+    threshold is selected by the grid search for asynchronous waves.
     """
-    if flag1 not in _GROWTH_PARAMETERS:
+    if flag1 not in range(6):
         raise SpatialWaveError("SpatialWave:InvalidModelFlag", "flag1 must be an integer from 0 to 5.")
-    numparams = _GROWTH_PARAMETERS[int(flag1)]
-
-    if npatches > 1:
-        if onset_fixed == 0:
-            numparams += 2  # q, Cthr
-        elif onset_fixed == 1:
-            numparams += 1  # q
-
-    if fixI0 == 0:  # fix initial datum or estimated
-        numparams += 1
-
-    # Least squares counts the residual variance whatever dist1 is: its AICc is a
-    # Gaussian likelihood with an estimated variance; dist1 only selects the
-    # bootstrap noise. dist1 is kept in the signature and not used.
-    if method1 == 0:  # least squares: residual variance
-        numparams += 1
-    elif method1 == 3 or method1 == 4:  # Neg. Binomial requires one more parameter (alpha)
-        numparams += 1
-    elif method1 == 5:
-        numparams += 2  # Neg. Binomial requires 2 more parameters (alpha,d)
-    elif method1 == 6:  # Laplace distribution for SAD method -- one parameter for the scale parameter
-        numparams += 1
-    return numparams
+    applicable = np.array([
+        True, flag1 in (0, 1, 2), flag1 in (2, 4), flag1 != 0,
+        flag1 != 0 and npatches > 1, method1 in (3, 4, 5), method1 == 5,
+    ])
+    if freeMask is not None:
+        free = np.asarray(freeMask, dtype=bool).ravel()
+        if free.size != applicable.size:
+            raise SpatialWaveError("SpatialWave:ParameterDimensionMismatch", "freeMask must have seven entries.")
+        applicable &= free
+    return (int(applicable.sum()) + int(npatches > 1 and onset_fixed == 0)
+            + int(fixI0 == 0) + int(method1 in (0, 6)))
 
 
 def criterion_labels(method1):
@@ -77,7 +57,7 @@ def criterion_labels(method1):
     )
 
 
-def getAICc(method1, dist1, npatches, flag1, fixI0, fval, n, onset_fixed, fvalAdjust=None):
+def getAICc(method1, dist1, npatches, flag1, fixI0, fval, n, onset_fixed, fvalAdjust=None, freeMask=None):
     """Corrected Akaike information criterion of a fitted model.
 
     Port of ``getAICc.m``. ``fval`` is the objective at the optimum (SSE for
@@ -87,6 +67,8 @@ def getAICc(method1, dist1, npatches, flag1, fixI0, fval, n, onset_fixed, fvalAd
     number of points of the fitted series and ``fvalAdjust`` the amount that
     completes ``fval`` to the likelihood of the points that carry information
     (:func:`spatialWaveAICcAdjustment`; omitted or ``None``: 0).
+
+    Pass ``freeMask=UB > LB`` for a fit with custom parameter bounds.
 
     Returns ``(AICc, part1, part2, numparams, nEff)``. With
     ``S = fval + fvalAdjust``:
@@ -116,7 +98,7 @@ def getAICc(method1, dist1, npatches, flag1, fixI0, fval, n, onset_fixed, fvalAd
     """
     if fvalAdjust is None:
         fvalAdjust = 0.0
-    numparams = get_nparams(method1, dist1, npatches, flag1, fixI0, onset_fixed)
+    numparams = get_nparams(method1, dist1, npatches, flag1, fixI0, onset_fixed, freeMask)
 
     nEff = n - 1 if fixI0 == 1 else n
 
@@ -146,7 +128,7 @@ def getAICc(method1, dist1, npatches, flag1, fixI0, fval, n, onset_fixed, fvalAd
     return part1 + part2, part1, part2, numparams, nEff
 
 
-def spatialWaveAICcAdjustment(method1, ydata, firstFitted, alpha=None, d=None):
+def spatialWaveAICcAdjustment(method1, ydata, firstFitted, alpha=None, d=None, conditionNB=True):
     """Complete the fitting objective to the likelihood AICc needs.
 
     Port of ``spatialWaveAICcAdjustment.m``. Returns ``(fvalAdjust, info)``.
@@ -155,6 +137,10 @@ def spatialWaveAICcAdjustment(method1, ydata, firstFitted, alpha=None, d=None):
 
         fvalAdjust = sum(gammaln(floor(y)+1)) over points 2..n    [methods 1, 3, 4, 5]
                      - (term of the first point in fval)           [every method]
+
+    The default matches SW-15 NB fits: the first term is already absent,
+    so only the factorials are added. Pass ``conditionNB=False`` for an
+    all-row NB objective, including those saved before SW-15.
 
     ``ydata`` is the series the objective was fitted to and ``firstFitted``
     the first value of the fitted curve on that scale: the model starts at the
@@ -194,8 +180,10 @@ def spatialWaveAICcAdjustment(method1, ydata, firstFitted, alpha=None, d=None):
     if method1 in (1, 3, 4, 5):
         logFactorialTerm = float(np.sum(gammaln(np.maximum(np.floor(y[1:]), 0) + 1)))
 
-    with np.errstate(all="ignore"):
-        firstPointTerm = float(getSpatialWaveObjective([y1], [f1], method1, alpha, d)[0])
+    firstPointTerm = 0.0
+    if not (conditionNB and method1 in (3, 4, 5)):
+        with np.errstate(all="ignore"):
+            firstPointTerm = float(getSpatialWaveObjective([y1], [f1], method1, alpha, d)[0])
     if not math.isfinite(firstPointTerm):
         raise SpatialWaveError(
             "SpatialWave:AICcAdjustment",

@@ -65,7 +65,7 @@ try
         warning(odeWarning);
         return
     end
-    [v,curve] = getSpatialWaveObjective(context.ydata(:),yfit(:),context.method1,z(6),z(7));
+    [v,curve] = getSpatialWaveObjective(context.ydata(:),yfit(:),context.method1,z(6),z(7),true);
     if ~(isscalar(v) && isreal(v) && isfinite(v))
         detail.message = 'The objective is not a finite real number at this parameter vector.';
         warning(odeWarning);

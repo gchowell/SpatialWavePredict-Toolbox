@@ -48,7 +48,7 @@ def reference_simulation(timevect, I0, npatches, onset_fixed, onset_thr, flag1, 
             unlockTime = float(extension["unlockTime"])
         if onset_fixed == 1 or npatches == 1 or onset_thr <= 1:
             extraPatches = 0
-    wavePossible = onset_fixed == 0 and onset_thr <= K
+    wavePossible = onset_fixed == 0 and (flag1 == 0 or onset_thr <= K)
     if not wavePossible:
         extraPatches = 0
     capFit = npatches

@@ -127,7 +127,7 @@ def spatialWaveSelfCheck(verbose=True):
     _, _, _, _, act = simulateSpatialWave(np.arange(0, 91.0), 5, 4, 0, 1500, 1, 1, 0.3, 0.9, 1, 1000, 0.3)
     check(act.nActive == 1, "threshold above K: one sub-epidemic")
     _, _, _, _, act = simulateSpatialWave(np.arange(0, 21.0), 5, 3, 0, 20, 0, 1, 0.3, 0.6, 1, 1, 0)
-    check(act.nActive == 1, "GGM with a threshold above 1: one sub-epidemic")
+    check(act.nActive == 2, "GGM with a threshold above 1: two sub-epidemic")
 
     # 8. the reported wave is the wave the dynamics produce
     Ks, Ktot, n = getsubepidemicsizesFinite(1000, 400, 0.3, 1, 14)

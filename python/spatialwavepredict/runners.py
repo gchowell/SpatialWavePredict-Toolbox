@@ -17,7 +17,7 @@ from .noise import getMeanVarianceRatio
 from .optionsets import options as default_options
 from .optionsets import resolve_options
 from .ranking import finalizeSpatialWaveFits, spatialWaveSameCurveModels
-from .search import unique_rows_stable
+from .search import spatialWaveSearchSpace, unique_rows_stable
 from .settings import (
     checkSpatialWaveSettings,
     resolve_fit_settings,
@@ -157,18 +157,7 @@ def Run_SW_subepidemicFramework(
                numstartpoints, topmodelsx, M)
         )  # fmt: skip
 
-    # <===========================================================================================================>
-    # <====== Check that the number of estimated parameters is smaller than the number of data points ============>
-    # <===========================================================================================================>
-    numparams = get_nparams(method1, dist1, npatches_fixed, flag1, 1, onset_fixed)
-    if numparams >= calibrationperiod1:
-        raise SpatialWaveError(
-            "SpatialWave:TooManyParameters",
-            "Number of estimated parameters should be smaller than the calibration period. "
-            "Consider increasing the length of the calibration period.",
-        )
-
-    # <==============================================================================>
+# <==============================================================================>
     # <============ Load data and proceed to parameter estimation ===================>
     # <==============================================================================>
     data = load_matrix(resolve_input_file(datafilename1, input_dir))  # rows=time, cols=regions/areas
@@ -225,6 +214,15 @@ def Run_SW_subepidemicFramework(
     # <================ If time series is too short, do not proceed further ========================>
     # <=============================================================================================>
     if data1.size < 8:
+        # A requested window too short for even the single-component model
+        # is a configuration error. An unexpectedly short series is skipped.
+        lower, upper, _, _ = spatialWaveSearchSpace(data1, flag1, method1, fitSettings)
+        k = get_nparams(method1, dist1, 1, flag1, 1, onset_fixed, upper > lower)
+        if calibrationperiod1 - 1 <= k + 1:
+            raise SpatialWaveError(
+                "SpatialWave:TooManyParameters",
+                "The calibration period must contain at least %d observations for this model." % (k + 3),
+            )
         spatialWaveWarning(
             "SpatialWave:SeriesTooShort",
             "Area %d has %d data points after the calibration window and the leading zeros are removed; at "

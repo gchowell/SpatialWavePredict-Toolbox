@@ -17,5 +17,6 @@ function revision = spatialWaveFitRevision()
 %   r*C^p*(1-(C/K)^a), with the exponent on C/K (modifiedLogisticGrowthPatch.m).
 %   Fits with flag1 = 2 change; fits with any other flag1 do not.
 % SW-14 repeats the fitted preprocessing in each bootstrap replicate.
-revision = 'SW-14';
+% SW-15 fixes GGM activation, conditional NB fitting and AICc parameter counts.
+revision = 'SW-15';
 end

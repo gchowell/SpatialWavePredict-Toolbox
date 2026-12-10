@@ -82,6 +82,7 @@ end
 
 % bounds set by the user
 names = {'r','p','a','K','q'};
+if flag1==0, names={'r','p'}; end % only these enter generalized growth
 for k = 1:numel(names)
     lower = settings.([names{k} 'LB']);
     upper = settings.([names{k} 'UB']);

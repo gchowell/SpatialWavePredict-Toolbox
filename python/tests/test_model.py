@@ -294,7 +294,7 @@ def test_a_threshold_met_by_the_seeds_starts_every_sub_epidemic_at_once():
 
 def test_a_wave_stops_when_a_sub_epidemic_cannot_reach_the_threshold():
     assert sw.simulateSpatialWave(T, 5, 4, 0, 1500, 1, 1, 0.3, 0.9, 1, 1000, 0.3)[4].nActive == 1  # C_thr > K
-    assert sw.simulateSpatialWave(np.arange(0, 21.0), 5, 3, 0, 20, 0, 1, 0.3, 0.6, 1, 1, 0)[4].nActive == 1  # GGM
+    assert sw.simulateSpatialWave(np.arange(0, 21.0), 5, 3, 0, 20, 0, 1, 0.3, 0.6, 1, 1, 0)[4].nActive == 2  # GGM crosses once within the observation window
     # sizes 1000, 549, 301: the third cannot reach 400, so there is no fourth
     act = sw.simulateSpatialWave(np.arange(0, 400.0), 5, 6, 0, 400, 3, 1, 0.6, 1, 1, 1000, 0.6)[4]
     assert act.nActive == 3

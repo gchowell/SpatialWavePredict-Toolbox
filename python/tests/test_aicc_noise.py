@@ -17,8 +17,8 @@ from spatialwavepredict import SpatialWaveError, SpatialWaveWarning
 def test_growth_parameters_are_counted_once(flag1, growth):
     # The growth parameters are shared by all sub-epidemics of a wave.
     assert sw.get_nparams(1, 1, 1, flag1, 1, 0) == growth
-    assert sw.get_nparams(1, 1, 6, flag1, 1, 1) == growth + 1  # all start together: q
-    assert sw.get_nparams(1, 1, 6, flag1, 1, 0) == growth + 2  # a wave: q and C_thr
+    assert sw.get_nparams(1, 1, 6, flag1, 1, 1) == growth + (flag1 != 0)  # q for capacity-limited kernels
+    assert sw.get_nparams(1, 1, 6, flag1, 1, 0) == growth + (flag1 != 0) + 1  # q, when applicable, and C_thr
     assert sw.get_nparams(1, 1, 2, flag1, 1, 0) == sw.get_nparams(1, 1, 9, flag1, 1, 0)
     assert sw.get_nparams(1, 1, 1, flag1, 0, 0) == growth + 1  # initial value estimated
 
@@ -136,9 +136,12 @@ def test_poisson_aicc_is_the_complete_poisson_likelihood():
 @pytest.mark.parametrize("method1, extra", [(3, 1), (4, 1), (5, 2)])
 def test_negative_binomial_aicc_is_the_complete_likelihood(method1, extra):
     alpha, d = 0.7, 1.4
-    fval = sw.spatialWaveNegativeBinomialNLL(Y, F, alpha, d, method1)
+    fval = sw.spatialWaveNegativeBinomialNLL(Y[1:], F[1:], alpha, d, method1)
     adjust, info = sw.spatialWaveAICcAdjustment(method1, Y, F[0], alpha, d)
-    assert info.firstPointTerm == pytest.approx(sw.spatialWaveNegativeBinomialNLL(Y[:1], F[:1], alpha, d, method1))
+    assert info.firstPointTerm == 0
+    all_rows = sw.spatialWaveNegativeBinomialNLL(Y, F, alpha, d, method1)
+    legacy, _ = sw.spatialWaveAICcAdjustment(method1, Y, F[0], alpha, d, conditionNB=False)
+    assert all_rows + legacy == pytest.approx(fval + adjust)
     AICc, part1, part2, k, nEff = sw.getAICc(method1, method1, 1, 1, 1, fval, N, 0, adjust)
     assert (k, nEff) == (K1 + extra, NEFF)
     assert part1 == pytest.approx(-2 * negbin_logpmf(Y[1:], F[1:], alpha, d, method1).sum(), rel=1e-11)

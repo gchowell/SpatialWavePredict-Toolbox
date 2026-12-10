@@ -189,7 +189,7 @@ bestfit=totinc;
 rankedOutput=struct('message','Ranked fit of the search, used unchanged (revision SW-2).');
 fitResult=makeSpatialWaveAcceptedFit(P,P0_search,bestfit,x(:,1:nActiveFit),data1,ydata, ...
     method1,dist1,nActiveFit,flag1,onset_thr,typedecline1,onset_fixed, ...
-    fval,1,rankedOutput,rank1,searchAICc,searchRelativeLikelihood,patchCap);
+    fval,1,rankedOutput,rank1,searchAICc,searchRelativeLikelihood,patchCap,UB>LB);
 AICc_best=fitResult.AICc;
 numparams=fitResult.numParameters;
 
@@ -248,6 +248,10 @@ for real=1:M
     startSets{real}=spatialWaveStartPoints(unitMap,fitSettings.bootstrapStarts,1,P);
 end
 
+if ismember(method1,[3 4 5])
+    curves(1,:)=data(1);
+end
+
 [Phatss,bootstrapDiagnostics]=spatialWaveBootstrapRefits(context,curves,P,LB,UB,isLog, ...
     startSets,fitSettings,fitSettings.useParallel);
 
@@ -259,6 +263,7 @@ acceptedBootstrap=sum(bootstrapDiagnostics.success);
 atLower=sum(abs(Phatss-repmat(LB,M,1))<=1e-6*max(1,abs(repmat(LB,M,1))) & repmat(UB>LB,M,1),1);
 atUpper=sum(abs(Phatss-repmat(UB,M,1))<=1e-6*max(1,abs(repmat(UB,M,1))) & repmat(UB>LB,M,1),1);
 bootstrapDiagnostics.patchCap=patchCap;
+bootstrapDiagnostics.growthModel=flag1;
 bootstrapDiagnostics.searchLB=LB;
 bootstrapDiagnostics.searchUB=UB;
 bootstrapDiagnostics.searchIsLog=isLog;
@@ -271,7 +276,7 @@ bootstrapDiagnostics.parameterNames={'r','p','a','K','q','alpha','d'};
 % (spatialWaveIdentifiability.m), from the refits just made: PII, share of
 % the search range, share of refits at each bound, Monte Carlo error,
 % verdict per parameter and the pairs of parameters that trade off.
-bootstrapDiagnostics.identifiability=spatialWaveIdentifiability(Phatss,LB,UB,P,fitSettings,[],[],patchCap);
+bootstrapDiagnostics.identifiability=spatialWaveIdentifiability(Phatss,LB,UB,P,fitSettings,[],[],patchCap,flag1);
 spatialWavePrintPII(bootstrapDiagnostics.identifiability, ...
     sprintf('Parameter identifiability (PII) of ranked model %d',rank1));
 piiReport=bootstrapDiagnostics.identifiability;

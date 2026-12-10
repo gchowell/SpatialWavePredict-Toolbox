@@ -65,10 +65,8 @@ function [t,x,totinc,patchIncidence,activation]=simulateSpatialWave(timevect,I0,
 %   activated only after its predecessor (the earlier code also allowed, for
 %   growth models 2 to 5, a sub-epidemic to start from the dormant seed of a
 %   predecessor that had not started; that can only occur when
-%   I0 < onset_thr <= 1). When onset_thr > K no second sub-epidemic starts:
-%   the first one cannot reach the threshold. The fitting objective has
-%   always applied that rule (also for the GGM, where K is fixed at 1, so a
-%   GGM wave has one sub-epidemic unless onset_thr <= 1).
+%   I0 < onset_thr <= 1). Capacity-limited kernels use K to rule out an
+%   unreachable threshold. Generalized growth uses only the crossing event.
 %
 %   The global variables invasions, timeinvasions and Cinvasions are written
 %   after a successful call, for scripts that still read them. They are never
@@ -144,7 +142,7 @@ end
 % A threshold above the size of the first (largest) sub-epidemic can never
 % start a second one. The fitting objective has always applied this rule;
 % now every script does, because it is applied here.
-wavePossible=onset_fixed==0 && onset_thr<=K;
+wavePossible=onset_fixed==0 && (flag1==0 || onset_thr<=K);
 if ~wavePossible
     extraPatches=0;
 end

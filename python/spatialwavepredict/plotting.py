@@ -164,8 +164,10 @@ def plotFit_SW_subepidemicFramework(
         timevect = data1[:, 0]
 
         cis = [_ci(Phatss[:, k]) for k in range(7)]  # r p a K q alpha d
-        single_component = S.fitResult.patchCap == 1
-        if single_component:
+        has_decline = flag1 != 0 and S.fitResult.patchCap > 1
+        if flag1 == 0:
+            cis[3] = [np.nan] * 3
+        if not has_decline:
             cis[4] = [np.nan] * 3
         param_r, param_p, param_a, param_K0, param_q, param_alpha, param_d = cis
         for name, ci in zip(("r", "p", "a", "K0", "q", "alpha", "d"), cis):
@@ -176,13 +178,16 @@ def plotFit_SW_subepidemicFramework(
         else:
             MCSES.append([rank1] + [0.0] * 7)
 
-        if single_component:
+        if not has_decline:
             MCSES[-1][5] = np.nan  # rank followed by the seven parameter columns
+
+        if flag1 == 0:
+            MCSES[-1][4] = np.nan
 
         cad1 = _label("r", param_r, 2)
         cad2 = _label("p", param_p, 2)
-        cad4 = _label("K", param_K0, 3)
-        cad5 = "q (not applicable)" if single_component else _label("q", param_q, 3)
+        cad4 = "K (not applicable)" if flag1 == 0 else _label("K", param_K0, 3)
+        cad5 = "q (not applicable)" if not has_decline else _label("q", param_q, 3)
         if verbose:
             print("Ranked model %d: %s  %s  %s  %s  %s" % (rank1, cad1, cad2, _label("a", param_a, 2), cad4, cad5))
             if method1 in (3, 4, 5):
@@ -219,7 +224,7 @@ def plotFit_SW_subepidemicFramework(
                 ((0, cad1, 120, "r"), (1, cad2, 120, "p"), (3, cad4, 120, "K"), (4, cad5, 200, "q"))
             ):
                 ax = fig.add_subplot(2, 4, k + 1)
-                if single_component and column == 4:
+                if (column == 4 and not has_decline) or (column == 3 and flag1 == 0):
                     ax.set_title(label)
                     ax.set_axis_off()
                     continue
@@ -291,6 +296,10 @@ def plotFit_SW_subepidemicFramework(
         # <================= Number of sub-epidemics and size of the epidemic wave ================>
         # <========================================================================================>
         # What the refits imply for the whole wave, with the limit the forecast uses.
+        if flag1 == 0:
+            numsubepidemicss.append([rank1, np.nan, np.nan, np.nan])
+            totepisizess.append([rank1, np.nan, np.nan, np.nan])
+            continue  # capacity-based final-size summaries do not apply to generalized growth
         numsubepidemics1 = np.zeros(M)
         totepisize1 = np.zeros(M)
         for i in range(M):
@@ -971,7 +980,7 @@ def plotModifiedLogisticGrowthPatchMethods1(
         ):  # fmt: skip
             return 1e10
         raise
-    objfunction, _ = getSpatialWaveObjective(ydata, totinc, method1, float(z[-2]), float(z[-1]))
+    objfunction, _ = getSpatialWaveObjective(ydata, totinc, method1, float(z[-2]), float(z[-1]), conditionNB=True)
     if not np.isfinite(objfunction):
         objfunction = 1e10
     return objfunction

@@ -1,6 +1,9 @@
-function [fvalAdjust,info] = spatialWaveAICcAdjustment(method1,ydata,firstFitted,alpha,d)
+function [fvalAdjust,info] = spatialWaveAICcAdjustment(method1,ydata,firstFitted,alpha,d,conditionNB)
 %SPATIALWAVEAICCADJUSTMENT Complete the fitting objective to the likelihood AICc needs.
 %   [fvalAdjust,info] = spatialWaveAICcAdjustment(method1,ydata,firstFitted,alpha,d)
+%
+%   The default matches SW-15 NB fits, in which the first term is already
+%   absent. Pass conditionNB=false for an earlier or explicitly all-row NB objective.
 %
 %   method1      estimation method (0 to 6)
 %   ydata        the series the objective was fitted to (spatialWaveFitSeries.m):
@@ -79,7 +82,11 @@ if any(method1==[1 3 4 5])
     logFactorialTerm=sum(gammaln(max(floor(y(2:end)),0)+1));
 end
 
-firstPointTerm=getSpatialWaveObjective(y1,f1,method1,alpha,d);
+firstPointTerm=0;
+if nargin<6, conditionNB=true; end
+if ~conditionNB || ~ismember(method1,[3 4 5])
+    firstPointTerm=getSpatialWaveObjective(y1,f1,method1,alpha,d);
+end
 if ~(isscalar(firstPointTerm) && isreal(firstPointTerm) && isfinite(firstPointTerm))
     error('SpatialWave:AICcAdjustment', ...
         ['The term of the first point is not a finite real number (method1 = %d, first value %g, ', ...

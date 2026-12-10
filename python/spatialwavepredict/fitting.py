@@ -455,6 +455,9 @@ def fitSpatialWaveModel(context, z0, LB, UB, isLog, starts=None, numstartpoints=
 
     # Objective in log-likelihood units. The data constant restores the term the
     # count objectives drop, so their value is a full negative log-likelihood.
+    if context["method1"] in (3, 4, 5):
+        ydata = ydata[1:]
+        nObs = ydata.size
     dataConstant = 0.0
     if context["method1"] in (1, 3, 4, 5):
         dataConstant = float(np.sum(gammaln(np.floor(ydata) + 1)))
@@ -867,7 +870,7 @@ def fittingModifiedLogisticFunctionPatchABC(
         # (getAICc). A candidate that is too large for this series is not
         # fitted. Revision SW-12: the first point is fixed at the first
         # observation and does not count.
-        kCandidate = get_nparams(method1, dist1, configuredNpatches, flag1, 1, onset_fixed)
+        kCandidate = get_nparams(method1, dist1, configuredNpatches, flag1, 1, onset_fixed, UB > LB)
         if ydata.size - 1 <= kCandidate + 1:
             candidatesTooLarge.append([configuredNpatches, kCandidate, ydata.size])
             spatialWaveWarning(
@@ -885,7 +888,7 @@ def fittingModifiedLogisticFunctionPatchABC(
             onset_thrs = onset_thrs2
 
         # One sub-epidemic has one size: the decline family has no effect on it.
-        families = typedecline2[:1] if configuredNpatches == 1 else typedecline2
+        families = typedecline2[:1] if configuredNpatches == 1 or flag1 == 0 else typedecline2
 
         for typedecline1 in families:
             # Accepted solution of the previous threshold of this family
@@ -941,9 +944,9 @@ def fittingModifiedLogisticFunctionPatchABC(
                 # the later fits.
                 activatedNpatches = min(configuredNpatches, fitInfo.nActive)
                 # Revision SW-12: complete likelihood of the points after the first.
-                fvalAdjust = spatialWaveAICcAdjustment(method1, ydata, firstFitted, float(P[-2]), float(P[-1]))[0]
+                fvalAdjust = spatialWaveAICcAdjustment(method1, ydata, firstFitted, float(P[-2]), float(P[-1]), conditionNB=True)[0]
                 AICc = getAICc(
-                    method1, dist1, activatedNpatches, flag1, 1, fval, ydata.size, onset_fixed, fvalAdjust
+                    method1, dist1, activatedNpatches, flag1, 1, fval, ydata.size, onset_fixed, fvalAdjust, UB > LB
                 )[0]
 
                 rankRows.append([activatedNpatches, onset_thr, typedecline1, AICc])
@@ -1093,7 +1096,7 @@ def fittingModifiedLogisticFunctionPatchABC(
 
 def makeSpatialWaveAcceptedFit(
     P, Pstart, bestfit, components, data1, target, method1, dist1, npatches, flag1, onset_thr, typedecline1,
-    onset_fixed, optimizerObjective, exitflag, output, searchRank, searchAICc, searchRelativeLikelihood, patchCap=None,
+    onset_fixed, optimizerObjective, exitflag, output, searchRank, searchAICc, searchRelativeLikelihood, patchCap=None, freeMask=None,
 ):  # fmt: skip
     """Freeze and score the accepted (pre-bootstrap) fit.
 
@@ -1157,7 +1160,7 @@ def makeSpatialWaveAcceptedFit(
             "Accepted curve, component trajectories and calibration target must agree in length and be finite and real.",
         )
     n = target.size
-    k = get_nparams(method1, dist1, npatches, flag1, 1, onset_fixed)
+    k = get_nparams(method1, dist1, npatches, flag1, 1, onset_fixed, freeMask)
     # Revision SW-12: the first point is fixed at the first observation and does
     # not count, so n - 1 points carry information (getAICc).
     if n - 1 <= k + 1:
@@ -1170,7 +1173,7 @@ def makeSpatialWaveAcceptedFit(
         raise SpatialWaveError(
             "SpatialWave:InvalidAcceptedCurve", "The all-zero-curve optimization penalty is not a final-fit likelihood."
         )
-    fval, scoringCurve = getSpatialWaveObjective(target, bestfit, method1, float(P[-2]), float(P[-1]))
+    fval, scoringCurve = getSpatialWaveObjective(target, bestfit, method1, float(P[-2]), float(P[-1]), conditionNB=True)
     if not (np.ndim(fval) == 0 and math.isfinite(fval)):
         raise SpatialWaveError(
             "SpatialWave:InvalidAcceptedObjective",
@@ -1181,8 +1184,8 @@ def makeSpatialWaveAcceptedFit(
     if method1 == 2 and np.any(scoringCurve <= 0):
         spatialWaveWarning("SpatialWave:InvalidPearsonDenominator",
                            "This ranked curve has a nonpositive Pearson denominator. Its score and weight are unreliable.")
-    fvalAdjust = spatialWaveAICcAdjustment(method1, target, float(scoringCurve[0]), float(P[-2]), float(P[-1]))[0]
-    AICc, part1, part2, kAICc, _ = getAICc(method1, dist1, npatches, flag1, 1, fval, n, onset_fixed, fvalAdjust)
+    fvalAdjust = spatialWaveAICcAdjustment(method1, target, float(scoringCurve[0]), float(P[-2]), float(P[-1]), conditionNB=True)[0]
+    AICc, part1, part2, kAICc, _ = getAICc(method1, dist1, npatches, flag1, 1, fval, n, onset_fixed, fvalAdjust, freeMask)
     if k != kAICc or not math.isfinite(AICc):
         raise SpatialWaveError(
             "SpatialWave:InvalidAcceptedAICc",
@@ -1473,7 +1476,7 @@ def fittingModifiedLogisticFunctionPatchMultiple(
     rankedOutput = Struct(message="Ranked fit of the search, used unchanged (revision SW-2).")
     fitResult = makeSpatialWaveAcceptedFit(
         P, P0_search, bestfit, x[:, :nActiveFit], data1, ydata, method1, dist1, nActiveFit, flag1, onset_thr,
-        typedecline1, onset_fixed, fval, 1, rankedOutput, rank1, searchAICc, searchRelativeLikelihood, patchCap,
+        typedecline1, onset_fixed, fval, 1, rankedOutput, rank1, searchAICc, searchRelativeLikelihood, patchCap, UB > LB,
     )  # fmt: skip
     AICc_best = fitResult.AICc
     numparams = fitResult.numParameters
@@ -1527,6 +1530,9 @@ def fittingModifiedLogisticFunctionPatchMultiple(
         curves[:, real] = AddPoissonError(yi, 1, dist1, factor1, d_hat, rng)[:, 0]
         startSets.append(spatialWaveStartPoints(unitMap, fitSettings.bootstrapStarts, 1, P, rng))
 
+    if method1 in (3, 4, 5):
+        curves[0, :] = data[0]
+
     Phatss, bootstrapDiagnostics = spatialWaveBootstrapRefits(
         context, curves, P, LB, UB, isLog, startSets, fitSettings, fitSettings.useParallel
     )
@@ -1539,6 +1545,7 @@ def fittingModifiedLogisticFunctionPatchMultiple(
     atLower = np.sum((np.abs(Phatss - LB) <= 1e-6 * np.maximum(1, np.abs(LB))) & free, axis=0)
     atUpper = np.sum((np.abs(Phatss - UB) <= 1e-6 * np.maximum(1, np.abs(UB))) & free, axis=0)
     bootstrapDiagnostics.patchCap = patchCap
+    bootstrapDiagnostics.growthModel = flag1
     bootstrapDiagnostics.searchLB = LB
     bootstrapDiagnostics.searchUB = UB
     bootstrapDiagnostics.searchIsLog = isLog
@@ -1550,7 +1557,7 @@ def fittingModifiedLogisticFunctionPatchMultiple(
     # The identifiability report of this ranked model, from the refits just
     # made: PII, share of the search range, share of refits at each bound,
     # Monte Carlo error, verdict per parameter and the pairs that trade off.
-    bootstrapDiagnostics.identifiability = spatialWaveIdentifiability(Phatss, LB, UB, P, fitSettings, patchCap=patchCap)
+    bootstrapDiagnostics.identifiability = spatialWaveIdentifiability(Phatss, LB, UB, P, fitSettings, patchCap=patchCap, flag1=flag1)
     if verbose:
         spatialWavePrintPII(
             bootstrapDiagnostics.identifiability, "Parameter identifiability (PII) of ranked model %d" % rank1

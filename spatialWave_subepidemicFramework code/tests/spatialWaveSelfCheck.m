@@ -69,7 +69,7 @@ check(all(abs(x(1,:)-2)<1e-12) && abs(totinc(1)-6)<1e-12,'synchronous start from
 [~,~,~,~,act]=simulateSpatialWave((0:90)',5,4,0,1500,1,1,0.3,0.9,1,1000,0.3);
 check(act.nActive==1,'threshold above K: one sub-epidemic');
 [~,~,~,~,act]=simulateSpatialWave((0:20)',5,3,0,20,0,1,0.3,0.6,1,1,0);
-check(act.nActive==1,'GGM with a threshold above 1: one sub-epidemic');
+check(act.nActive==2,'GGM with a threshold above 1: two sub-epidemic');
 
 % 8. the reported wave is the wave the dynamics produce
 [Ks,Ktot,n]=getsubepidemicsizesFinite(1000,400,0.3,1,14);

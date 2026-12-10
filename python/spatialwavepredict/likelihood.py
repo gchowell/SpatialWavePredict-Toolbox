@@ -175,13 +175,16 @@ def _scaledLogRisingFactorial(n, logR):
     return correction
 
 
-def getSpatialWaveObjective(ydata, yfit, method1, alpha=None, d=None):
+def getSpatialWaveObjective(ydata, yfit, method1, alpha=None, d=None, conditionNB=False):
     """Value of the fitting objective for a model curve.
 
     Port of ``getSpatialWaveObjective.m``. ``method1``: 0 sum of squared
     errors; 1 Poisson negative log-likelihood (without its data constant);
     2 Pearson chi-squared; 3, 4, 5 negative-binomial negative log-likelihood
     (:func:`spatialWaveNegativeBinomialNLL`); 6 sum of absolute deviations.
+
+    Set ``conditionNB=True`` for the fitted NB trajectory, whose first count
+    supplies the initial state. The default evaluates all supplied rows.
 
     Returns ``(objfunction, yfit)``. Zeros of the curve are set to 0.001
     before the objective is computed (the returned ``yfit`` holds them); a
@@ -200,7 +203,8 @@ def getSpatialWaveObjective(ydata, yfit, method1, alpha=None, d=None):
         elif method1 == 2:
             objfunction = float(np.sum(((ydata - yfit) ** 2) / yfit))
         elif method1 in (3, 4, 5):
-            objfunction = spatialWaveNegativeBinomialNLL(ydata, yfit, alpha, d, method1)
+            start = 1 if conditionNB else 0
+            objfunction = spatialWaveNegativeBinomialNLL(ydata[start:], yfit[start:], alpha, d, method1)
         elif method1 == 6:  # Sum of Absolute Deviations (SAD)
             objfunction = float(np.sum(np.abs(ydata - yfit)))
         else:
@@ -257,7 +261,7 @@ def spatialWaveObjective(z, context):
         if np.sum(yfit) == 0:
             detail.message = "The fitted curve is identically zero."
             return value, detail
-        v, curve = getSpatialWaveObjective(context["ydata"], yfit, context["method1"], float(zz[5]), float(zz[6]))
+        v, curve = getSpatialWaveObjective(context["ydata"], yfit, context["method1"], float(zz[5]), float(zz[6]), conditionNB=True)
         if not math.isfinite(v):
             detail.message = "The objective is not a finite real number at this parameter vector."
             return value, detail

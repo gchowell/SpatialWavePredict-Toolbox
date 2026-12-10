@@ -43,7 +43,7 @@ end
 
 yfit=totinc;
 
-[objfunction,yfit]=getSpatialWaveObjective(ydata,yfit,method1,alpha,d);
+[objfunction,yfit]=getSpatialWaveObjective(ydata,yfit,method1,alpha,d,true);
 
 if ~(isscalar(objfunction) && isreal(objfunction) && isfinite(objfunction))
     objfunction=10^10;

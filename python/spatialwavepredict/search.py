@@ -128,7 +128,8 @@ def spatialWaveSearchSpace(data, flag1, method1, settings=None):
         LB[0] = float(settings.rRateBounds[0])
         if flag1 == 3:
             UB[0] = float(settings.rRateBounds[1])
-    for k, name in enumerate(("r", "p", "a", "K", "q")):
+    names = ("r", "p") if flag1 == 0 else ("r", "p", "a", "K", "q")
+    for k, name in enumerate(names):
         lower = settings.get(name + "LB")
         upper = settings.get(name + "UB")
         if lower is not None and np.size(lower) > 0:

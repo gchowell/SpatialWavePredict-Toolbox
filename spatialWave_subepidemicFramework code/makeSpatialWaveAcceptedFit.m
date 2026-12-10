@@ -1,14 +1,11 @@
 function fit = makeSpatialWaveAcceptedFit(P,Pstart,bestfit,components,data1,target, ...
     method1,dist1,npatches,flag1,onset_thr,typedecline1,onset_fixed, ...
-    optimizerObjective,exitflag,output,searchRank,searchAICc,searchRelativeLikelihood,patchCap)
+    optimizerObjective,exitflag,output,searchRank,searchAICc,searchRelativeLikelihood,patchCap,freeMask)
 %MAKESPATIALWAVEACCEPTEDFIT Freeze and score the accepted (pre-bootstrap) fit.
 % No integration or optimization is performed here. The scored curve is the
 % actual final curve, not an optimizer's last global yfit or its initializer.
-% Zero handling and the parameter-count rules are retained. This does not
-% repair NB data conventions. Revision SW-12: the AICc is the complete
-% likelihood of the points after the first one (getAICc.m). objectiveValue
-% is still the objective of all points, as the optimizer returned it, and
-% numObservations is still the length of the fitted series.
+% objectiveValue uses rows 2:n for NB and all rows for the other methods.
+% numObservations is the length of the full trajectory.
 %
 % NPATCHES is the number of sub-epidemics ACTIVE in the accepted curve (it
 % enters the AICc, as in the search) and COMPONENTS holds their trajectories.
@@ -40,7 +37,8 @@ if ~isreal(bestfit) || any(~isfinite(bestfit)) || isempty(bestfit) || ...
         'Accepted curve, component trajectories and calibration target must agree in length and be finite and real.');
 end
 n=numel(target);
-k=get_nparams(method1,dist1,npatches,flag1,1,onset_fixed);
+if nargin<21, freeMask=[]; end
+k=get_nparams(method1,dist1,npatches,flag1,1,onset_fixed,freeMask);
 % Revision SW-12: the first point is fixed at the first observation and does
 % not count, so n-1 points carry information (getAICc.m).
 if n-1<=k+1
@@ -51,7 +49,7 @@ if sum(bestfit)==0
     error('SpatialWave:InvalidAcceptedCurve', ...
         'The all-zero-curve optimization penalty is not a final-fit likelihood.');
 end
-[fval,scoringCurve]=getSpatialWaveObjective(target,bestfit,method1,P(end-1),P(end));
+[fval,scoringCurve]=getSpatialWaveObjective(target,bestfit,method1,P(end-1),P(end),true);
 if ~isscalar(fval) || ~isreal(fval) || ~isfinite(fval)
     error('SpatialWave:InvalidAcceptedObjective', ...
         'The objective evaluated on the accepted curve must be finite and real.');
@@ -62,8 +60,8 @@ if method1==2 && any(scoringCurve(:)<=0)
     warning('SpatialWave:InvalidPearsonDenominator', ...
         'This ranked curve has a nonpositive Pearson denominator. Its score and weight are unreliable.');
 end
-fvalAdjust=spatialWaveAICcAdjustment(method1,target,scoringCurve(1),P(end-1),P(end));
-[AICc,part1,part2,kAICc]=getAICc(method1,dist1,npatches,flag1,1,fval,n,onset_fixed,fvalAdjust);
+fvalAdjust=spatialWaveAICcAdjustment(method1,target,scoringCurve(1),P(end-1),P(end),true);
+[AICc,part1,part2,kAICc]=getAICc(method1,dist1,npatches,flag1,1,fval,n,onset_fixed,fvalAdjust,freeMask);
 if k~=kAICc || ~isscalar(AICc) || ~isreal(AICc) || ~isfinite(AICc)
     error('SpatialWave:InvalidAcceptedAICc', ...
         'The accepted curve must produce a finite real ranking score with a consistent parameter count.');

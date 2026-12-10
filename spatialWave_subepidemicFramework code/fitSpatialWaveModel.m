@@ -119,6 +119,10 @@ end
 
 % Objective in log-likelihood units. The data constant restores the term the
 % count objectives drop, so their value is a full negative log-likelihood.
+if ismember(context.method1,[3 4 5])
+    ydata=ydata(2:end);
+    nObs=numel(ydata);
+end
 dataConstant = 0;
 if any(context.method1==[1 3 4 5])
     dataConstant = sum(gammaln(floor(ydata)+1));

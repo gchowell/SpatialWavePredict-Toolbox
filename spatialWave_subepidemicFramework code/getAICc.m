@@ -1,5 +1,6 @@
-function [AICc,part1,part2,numparams,nEff]=getAICc(method1,dist1,npatches,flag1,fixI0,fval,n,onset_fixed,fvalAdjust)
+function [AICc,part1,part2,numparams,nEff]=getAICc(method1,dist1,npatches,flag1,fixI0,fval,n,onset_fixed,fvalAdjust,freeMask)
 %GETAICC Corrected Akaike information criterion of a spatial wave fit.
+%   Pass freeMask = UB > LB as the tenth argument for fitted bounds.
 %   [AICc,part1,part2,numparams,nEff] = getAICc(method1,dist1,npatches,flag1,fixI0,fval,n,onset_fixed)
 %   [...] = getAICc(method1,dist1,npatches,flag1,fixI0,fval,n,onset_fixed,fvalAdjust)
 %
@@ -81,7 +82,8 @@ end
 
 % The number of estimated parameters comes from get_nparams.m, so the count is
 % defined in one place. (Until December 2026 it was repeated here.)
-numparams=get_nparams(method1,dist1,npatches,flag1,fixI0,onset_fixed);
+if nargin<10, freeMask=[]; end
+numparams=get_nparams(method1,dist1,npatches,flag1,fixI0,onset_fixed,freeMask);
 
 nEff=n;
 if ~isempty(fixI0) && fixI0==1

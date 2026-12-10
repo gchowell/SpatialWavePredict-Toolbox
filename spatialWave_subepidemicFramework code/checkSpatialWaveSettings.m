@@ -68,7 +68,7 @@ if isInt(S.flag1) && S.flag1==0 && isInt(S.npatches_fixed) && S.npatches_fixed>1
     % not an error: the fit runs, but the user should know what it means
     warning('SpatialWave:GGMWave', ...
         ['flag1 = 0 (GGM) has no sub-epidemic size, so sizes cannot decline along a wave: ', ...
-         'candidates with a threshold above 1 have a single sub-epidemic.']);
+         'successive components activate when the preceding trajectory reaches the threshold.']);
 end
 
 if ~isempty(problems)

@@ -168,7 +168,7 @@ for npatches2 = npatchess
     % fitted. Revision SW-12: the first point is fixed at the first
     % observation and does not count, so length(ydata)-1 points carry
     % information.
-    kCandidate=get_nparams(method1,dist1,configuredNpatches,flag1,1,onset_fixed);
+    kCandidate=get_nparams(method1,dist1,configuredNpatches,flag1,1,onset_fixed,UB>LB);
     if length(ydata)-1<=kCandidate+1
         candidatesTooLarge(end+1,:)=[configuredNpatches kCandidate length(ydata)]; %#ok<AGROW>
         warning('SpatialWave:CandidateTooLarge', ...
@@ -186,7 +186,7 @@ for npatches2 = npatchess
     end
 
     % One sub-epidemic has one size: the decline family has no effect on it.
-    if configuredNpatches==1
+    if configuredNpatches==1 || flag1==0
         families = typedecline2(1);
     else
         families = typedecline2;
@@ -245,8 +245,8 @@ for npatches2 = npatchess
             activatedNpatches = min(configuredNpatches,fitInfo.nActive);
 
             % Revision SW-12: complete likelihood of the points after the first.
-            fvalAdjust = spatialWaveAICcAdjustment(method1,ydata,firstFitted,P(end-1),P(end));
-            AICc = getAICc(method1,dist1,activatedNpatches,flag1(1),1,fval,length(ydata),onset_fixed,fvalAdjust);
+            fvalAdjust = spatialWaveAICcAdjustment(method1,ydata,firstFitted,P(end-1),P(end),true);
+            AICc = getAICc(method1,dist1,activatedNpatches,flag1(1),1,fval,length(ydata),onset_fixed,fvalAdjust,UB>LB);
 
             RMSES(end+1,:) = [activatedNpatches onset_thr typedecline1 AICc]; %#ok<AGROW>
             PS(end+1,:)    = P; %#ok<AGROW>

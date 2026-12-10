@@ -1,4 +1,4 @@
-function pii = spatialWaveIdentifiability(Phatss, LB, UB, P0, settings, B2, boundHitTol,patchCap)
+function pii = spatialWaveIdentifiability(Phatss, LB, UB, P0, settings, B2, boundHitTol,patchCap,flag1)
 %SPATIALWAVEIDENTIFIABILITY Identifiability report of one ranked model.
 %   pii = spatialWaveIdentifiability(Phatss, LB, UB, P0)
 %   pii = spatialWaveIdentifiability(Phatss, LB, UB, P0, settings, B2, boundHitTol)
@@ -180,8 +180,13 @@ for k = 1:nk
         pii.verdict{k} = 'identified';
     end
 end
-if nargin>=8 && isequal(patchCap,1)
-    k = find(strcmp(pii.name,'q'));
+unused=false(size(pii.name));
+if nargin>=9 && isequal(flag1,0)
+    unused=ismember(pii.name,{'K','q'});
+elseif nargin>=8 && isequal(patchCap,1)
+    unused=strcmp(pii.name,'q');
+end
+for k=find(unused(:))'
     pii.verdict{k} = 'not applicable';
     fields = {'estimate','median','CI_LB','CI_UB','PII','PII_rangeFrac','PII_scale', ...
         'PII_box','PII_ratio','fracLB','fracUB','MCSE_CI_LB','MCSE_CI_UB','MCSE_PII','bound_LB','bound_UB'};
