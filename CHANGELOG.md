@@ -4,6 +4,23 @@ One version number covers the MATLAB toolbox and the Python port. It is recorded
 
 The **fit revision** (`spatialWaveFitRevision.m`, `spatialWaveFitRevision()` in the Python port) changes whenever a revision changes what a fit computes. Every change of fit revision gets a new version, so a version identifies the numbers it produces. The README section [Changes for existing users](README.md#changes-for-existing-users) describes each revision in full.
 
+## Unreleased
+
+No fitted number changes: the version stays 2.1.0 and the fit revision stays SW-15.
+
+Changed:
+
+- `method1 = 2` (Pearson chi-squared) is accepted with `dist1 = 1` (Poisson) only. With `dist1 = 0` or `2` nothing sets the noise scale `factor1` of the bootstrap: MATLAB stopped in the error generator after the search in a new session and otherwise reused the value an earlier run had left in the global variable, and the Python port stopped with `SpatialWave:ErrorGenerator`. `spatialWaveErrorStructure` now refuses the pair with `SpatialWave:InvalidSettings` before the search starts, in both languages. A script that ran Pearson fits with `dist1 = 0` or `2` after another fit in the same MATLAB session has to set `dist1 = 1`.
+
+Fixed:
+
+- `testPointForecastMedians` could not be parsed in MATLAB when the Deep Learning Toolbox was installed (`Invalid syntax for calling function 'mae'`). It created `mse` and `mae` inside an `evalc` string; they are now outputs of the `evalc` call and are named `mseF` and `maeF`. The values checked are the same.
+
+Documentation:
+
+- README: the method table gives the rule for `method1 = 2`; the output table lists `MCSES-topRanked-*.csv` and `SCIs-topRanked-*.csv`; the quick start says that `runtests('tests')` runs four suite files (15 tests) and lists the seven checks that are run by name.
+- Python README: test counts (406 without the slow tests, 460 in all); the output example names all eleven columns of a trajectory CSV; the note on `method1 = 2` describes the new error.
+
 ## 2.1.0 — 2026-12-10 (fit revision SW-15)
 
 Changes to fitted numbers since 2.0.0 (fit revision SW-2):

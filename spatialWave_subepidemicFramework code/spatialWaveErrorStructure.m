@@ -4,7 +4,7 @@ function dist1=spatialWaveErrorStructure(method1,dist1)
 %   dist1 every script must use, and stops when the pair cannot run:
 %
 %     method1 = 0 (least squares)            dist1 = 0, 1 or 2, as given
-%     method1 = 2 (Pearson chi-squared)      dist1 = 0, 1 or 2, as given
+%     method1 = 2 (Pearson chi-squared)      dist1 = 1
 %     method1 = 1 (Poisson likelihood)       dist1 = 1
 %     method1 = 3, 4, 5 (negative binomial)  dist1 = method1
 %     method1 = 6 (absolute deviations)      dist1 = 6
@@ -17,17 +17,28 @@ function dist1=spatialWaveErrorStructure(method1,dist1)
 %   call this function right after options.m, so they agree whatever
 %   options.m says about dist1 for these methods.
 %
+%   Method 2 with dist1 = 0 or 2 is refused. Nothing sets the noise scale of
+%   the bootstrap for that pair: the fit read the global factor1, which is
+%   empty in a new session (the error generator then stopped after the
+%   search) and otherwise holds the value an earlier run left there.
+%
 %   See also options, Run_SW_subepidemicFramework
 
 if ~(isnumeric(method1) && isscalar(method1) && any(method1==[0 1 2 3 4 5 6]))
     error('SpatialWave:InvalidSettings','method1 must be 0, 1, 2, 3, 4, 5 or 6.');
 end
 switch method1
-    case {0,2}
+    case 0
         if ~(isnumeric(dist1) && isscalar(dist1) && any(dist1==[0 1 2]))
             error('SpatialWave:InvalidSettings', ...
                 ['method1 = %d needs dist1 = 0 (normal), 1 (Poisson) or 2 (negative binomial with ', ...
                  'VAR = factor*mean). Set dist1 in options.m.'],method1);
+        end
+    case 2
+        if ~(isnumeric(dist1) && isscalar(dist1) && dist1==1)
+            error('SpatialWave:InvalidSettings', ...
+                ['method1 = 2 (Pearson chi-squared) needs dist1 = 1 (Poisson). With dist1 = 0 or 2 ', ...
+                 'nothing sets the noise scale of the bootstrap. Set dist1 = 1 in options.m.']);
         end
     case 1
         dist1=1;

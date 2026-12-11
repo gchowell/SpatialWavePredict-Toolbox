@@ -232,7 +232,7 @@ def test_error_structure_follows_the_method(method1, given, expected):
     assert sw.spatialWaveErrorStructure(method1, given) == expected
 
 
-@pytest.mark.parametrize("method1, dist1", [(0, 3), (2, 6), (7, 0), (-1, 0), (0, None)])
+@pytest.mark.parametrize("method1, dist1", [(0, 3), (2, 6), (2, 0), (2, 2), (7, 0), (-1, 0), (0, None)])
 def test_error_structure_refuses_pairs_that_cannot_run(method1, dist1):
     with pytest.raises(SpatialWaveError) as e:
         sw.spatialWaveErrorStructure(method1, dist1)

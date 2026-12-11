@@ -220,20 +220,22 @@ def spatialWaveErrorStructure(method1, dist1):
     ========  =====================================================
     method1   dist1
     ========  =====================================================
-    0 or 2    0 (normal), 1 (Poisson) or 2 (negative binomial with
+    0         0 (normal), 1 (Poisson) or 2 (negative binomial with
               VAR = factor*mean), as given
+    2         1 (Poisson)
     1         1
     3, 4, 5   the same number as the method
     6         6 (Laplace)
     ========  =====================================================
 
     A method/distribution pair that cannot run raises
-    ``SpatialWave:InvalidSettings``.
+    ``SpatialWave:InvalidSettings``. That includes method 2 with ``dist1`` 0 or
+    2, for which nothing sets the noise scale of the bootstrap.
     """
     if not (_is_scalar_number(method1) and method1 in (0, 1, 2, 3, 4, 5, 6)):
         raise SpatialWaveError("SpatialWave:InvalidSettings", "method1 must be 0, 1, 2, 3, 4, 5 or 6.")
     method1 = int(method1)
-    if method1 in (0, 2):
+    if method1 == 0:
         if not (_is_scalar_number(dist1) and dist1 in (0, 1, 2)):
             raise SpatialWaveError(
                 "SpatialWave:InvalidSettings",
@@ -241,6 +243,14 @@ def spatialWaveErrorStructure(method1, dist1):
                 "VAR = factor*mean). Set dist1 in options.m." % method1,
             )
         return int(dist1)
+    if method1 == 2:
+        if not (_is_scalar_number(dist1) and dist1 == 1):
+            raise SpatialWaveError(
+                "SpatialWave:InvalidSettings",
+                "method1 = 2 (Pearson chi-squared) needs dist1 = 1 (Poisson). With dist1 = 0 or 2 "
+                "nothing sets the noise scale of the bootstrap. Set dist1 = 1 in options.m.",
+            )
+        return 1
     if method1 == 1:
         return 1
     if method1 in (3, 4, 5):

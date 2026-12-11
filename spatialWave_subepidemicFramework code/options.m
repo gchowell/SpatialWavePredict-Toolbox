@@ -75,6 +75,7 @@ calibrationperiod1 = 90;  % Number of most recent data points used for calibrati
 method1 = 0;              % Parameter estimation method:
                           % 0 = LSQ (Least Squares)
                           % 1 = MLE Poisson
+                          % 2 = Pearson chi-squared (needs dist1 = 1)
                           % 3 = MLE Negative Binomial (VAR = mean + alpha * mean)
                           % 4 = MLE Negative Binomial (VAR = mean + alpha * mean^2)
                           % 5 = MLE Negative Binomial (VAR = mean + alpha * mean^d)
@@ -82,7 +83,7 @@ method1 = 0;              % Parameter estimation method:
 
 dist1 = 0;                % Error structure assumption:
                           % 0 = Normal distribution (method1 = 0)
-                          % 1 = Poisson error structure (method1 = 0 or 1)
+                          % 1 = Poisson error structure (method1 = 0, 1 or 2)
                           % 2 = Negative Binomial (VAR = factor1 * mean)
                           % 3 = MLE Negative Binomial (VAR = mean + alpha * mean)
                           % 4 = MLE Negative Binomial (VAR = mean + alpha * mean^2)
@@ -90,9 +91,10 @@ dist1 = 0;                % Error structure assumption:
                           % 6 = SAD (Laplace distribution).
 
 % The error structure that goes with the estimation method: methods 1, 3, 4, 5
-% and 6 leave no choice (dist1 = method1), so dist1 above matters only for
-% method1 = 0. The fit driver and the plotting and forecast scripts apply the
-% same rule again (spatialWaveErrorStructure.m), also for older options files.
+% and 6 leave no choice (dist1 = method1), and method 2 runs with dist1 = 1
+% only, so dist1 above is a choice only for method1 = 0. The fit driver and the
+% plotting and forecast scripts apply the same rule again
+% (spatialWaveErrorStructure.m), also for older options files.
 dist1 = spatialWaveErrorStructure(method1, dist1);
 
 numstartpoints = 20;      % Number of initial guesses for parameter optimization (MultiStart).

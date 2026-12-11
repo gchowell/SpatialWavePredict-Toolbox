@@ -38,12 +38,24 @@ The first result should be the `options.m` in the current folder. Other toolboxe
 | Statistics and Machine Learning Toolbox | Sampling for the bootstrap and forecast distributions |
 | Parallel Computing Toolbox (optional) | Parallel candidate fits and bootstrap refits |
 
-The shipped settings request a parallel pool. For a serial run, edit the existing [options_fit_settings_sw.m][overrides] and set `U.useParallel = false;`. The full fitting workflow requires MATLAB. To check the installation before running a full fit, run the self-check from the code directory. It checks the simulator, scoring and diagnostics and fits a small example. The full test suite is available via `runtests('tests')`.
+The shipped settings request a parallel pool. For a serial run, edit the existing [options_fit_settings_sw.m][overrides] and set `U.useParallel = false;`. The full fitting workflow requires MATLAB. To check the installation before running a full fit, run the self-check from the code directory. It checks the simulator, scoring and diagnostics and fits a small example.
 
 ```matlab
 addpath(fullfile(pwd,'tests'))
 spatialWaveSelfCheck();
 spatialWaveEnsembleCheck();   % ensemble weights, weighted quantiles and scores
+```
+
+`runtests('tests')` runs the four suite files in `tests/` (15 tests), which include the two checks above. Seven further checks are plain functions in the code directory. `runtests` does not collect them, so run each by name. A check that returns without an error has passed.
+
+```matlab
+testSW15                    % generalized-growth activation, first-count conditioning, AICc counts
+testForecastRevisions       % held-out observations, target dates, doubling times, bootstrap refits
+testAICcLabels              % ranking score, its columns and labels for each method
+testEnsembleWeightRules     % the ensemble weight rules
+testIssuedWIS               % WIS from the issued quantiles
+testPointForecastMedians    % medians and point errors in the forecast CSVs
+testBenchmarkPointScores    % the files in docs/point-benchmark
 ```
 
 ### 2. Fit, inspect and forecast
@@ -134,7 +146,8 @@ The components share the growth coefficient $r$ and early-growth exponent $p$. T
 
 | `method1` | Objective | Effective `dist1` |
 | --- | --- | --- |
-| `0` or `2` | Least squares or Pearson chi-squared, respectively | Choose `0` normal, `1` Poisson or `2` negative binomial with an empirical variance-to-mean factor |
+| `0` | Least squares | Choose `0` normal, `1` Poisson or `2` negative binomial with an empirical variance-to-mean factor |
+| `2` | Pearson chi-squared | Set `1` (Poisson). The toolbox stops with `SpatialWave:InvalidSettings` for `0` or `2`, because nothing sets the noise scale of the bootstrap for those two |
 | `1` | Poisson likelihood | `1` |
 | `3`, `4` or `5` | Negative-binomial likelihood with variance $\mu+\alpha\mu$, $\mu+\alpha\mu^2$ or $\mu+\alpha\mu^d$, respectively | Matches `method1` |
 | `6` | Absolute deviations with Laplace errors | `6` |
@@ -231,6 +244,7 @@ Rows 76–78 are the first three forecast days in this example. To check another
 | --- | --- |
 | Final ranking and matching fit files for plotting | `FinalFit-original-*.mat` and `modifiedLogisticPatch-original-*-rank-*.mat`. The `ABC-original-*.mat` file contains the earlier candidate search. |
 | Ranking score, parameters and calibration performance | `AICc-topRanked-*.csv` or `penalized_pearson_chi2-topRanked-*.csv`, `parameters-topRanked-*.csv`, `performance-calibration-*.csv` |
+| Monte Carlo standard errors and interval widths of the parameters | `MCSES-topRanked-*.csv` (standard deviation of the bootstrap estimates divided by the square root of their number) and `SCIs-topRanked-*.csv` (log10 of the ratio of the upper to the lower 95% bound). `plotFit_SW_subepidemicFramework` writes both with `parameters-topRanked-*.csv`, one row per ranked model. |
 | Dated forecasts and 95% prediction intervals | `ranked(k)-*.csv` and `Ensemble(k)-*.csv` for the chosen rank or ensemble size. These include calibration and forecast rows. Scored and prospective forecasts use the same target keys. Daily and weekly observations use year, month and day. Annual observations use year. |
 | Predictive distributions and doubling times | `quantile-*.csv`, `doublingTimes-*.csv`. Quantile CSVs contain 23 predictive quantiles from 0.01 to 0.99, followed by the same calendar keys as the trajectory. Calibration rows come first. In the quick start, forecast rows are 76–105. `Forecast-*.mat` retains intermediate draws when `deletetempfiles = 0`. |
 | Scores against later observations | `performance-forecasting-byHorizon-*.csv` for baseline, ranked models and ensembles. The top-ranked and ensemble performance CSVs summarize the full horizon. |

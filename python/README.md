@@ -171,7 +171,8 @@ tag = sw.spatialWaveOutputTag(6, 7, 90)
 suffix = ('onsetfixed-0-typedecline-3-flag1-1-method-0-dist-0-horizon-30-'
           'daily-coronavirus-cases-USA-area-52-05-11-2020.csv')
 names, trajectory = sw.readtable('output/ranked(1)-' + tag + suffix)
-print(names)                  # year, month, day, data, median, LB, UB
+print(names)                  # year, month, day, data, median, LB, UB, predictive_median,
+                              # model_median, point_forecast, point_score_uses_model_median
 print(trajectory[75:78])      # rows 76-78 of the MATLAB table
 ```
 
@@ -189,14 +190,14 @@ The drivers also return their results. `Run_SW_subepidemicFramework` returns a l
 - **Messages.** Texts name the MATLAB files (`options.m`, `options_fit_settings_sw.m`) where the setting lives in MATLAB; in Python the same setting is a field of the options object or a key of `fit_settings`. The screen prints one line per fitted candidate.
 - **Data files of the rolling forecast.** A snapshot that is missing for a date is written to `input_dir` (default `./input`), never into the repository's MATLAB `input` folder.
 
-One behavior is the same in both languages and worth knowing: with `method1 = 2` (Pearson chi-squared) and `dist1 = 0` or `2`, nothing sets the noise scale of the bootstrap. MATLAB uses whatever an earlier run left in the global variable `factor1`; the port stops with `SpatialWave:ErrorGenerator`. `dist1 = 1` works.
+One rule is the same in both languages and worth knowing: `method1 = 2` (Pearson chi-squared) runs with `dist1 = 1` only. With `dist1 = 0` or `2` nothing sets the noise scale of the bootstrap, so both implementations stop with `SpatialWave:InvalidSettings` before the search starts.
 
 ## Tests and validation
 
 ```bash
 cd python
-python -m pytest -m "not slow"     # 347 tests, about 1 minute
-python -m pytest                   # 399 tests, about 8 minutes
+python -m pytest -m "not slow"     # 406 tests, about 1 minute
+python -m pytest                   # 460 tests, about 8 minutes
 ```
 
 The tests include ports of the MATLAB test folder: `spatialWaveSelfCheck` (45 checks, with the reference values the MATLAB file states), `spatialWaveEnsembleCheck` (38 checks), `test_candidate_count_isolation`, `test_selected_decline_family_wiring` and `spatialWaveFitDiagnostic`. The others were written for the port. They check each function against an independent calculation (closed-form growth curves, the negative binomial of `scipy.stats`, hand-computed AICc, WIS, weighted quantiles and rolling summaries, the moments of every error structure), the simulator against a line-by-line port of `simulateSpatialWave.m` that integrates the coupled system with events, the error identifiers, and whole runs with small settings: fit, final ranking and its guards, plots, forecasts with every weight code, ensembles, Rt, every estimation method and growth model, simultaneous onsets, the weekday adjustment, weekly and yearly data, several areas, repeatability with a seed, parallel against serial, and the rolling forecast with reuse of saved fits and interval adjustment.

@@ -597,9 +597,8 @@ def test_estimation_methods_run_end_to_end(tmp_path, method1, dist1, expected_di
 
 def test_pearson_method(tmp_path):
     """method1 = 2 (Pearson chi-squared) runs with the Poisson error structure
-    (dist1 = 1). With dist1 = 0 or 2 MATLAB never sets the noise scale
-    ``factor1`` of the bootstrap (it keeps whatever an earlier run left in the
-    global variable); the port stops with the error of the generator."""
+    (dist1 = 1). With dist1 = 0 or 2 nothing sets the noise scale ``factor1``
+    of the bootstrap, so the settings are refused before the search starts."""
     changes = dict(method1=2, npatches_fixed=1, topmodelsx=1, calibrationperiod1=90, numstartpoints=3)
     r, _, _, _ = _tiny_fit(tmp_path / "poisson", dist1=1, **changes)
     assert np.all(np.isfinite(r.RMSES))
@@ -607,7 +606,7 @@ def test_pearson_method(tmp_path):
     for dist1 in (0, 2):
         with pytest.raises(sw.SpatialWaveError) as e:
             _tiny_fit(tmp_path / ("dist%d" % dist1), dist1=dist1, **changes)
-        assert e.value.identifier == "SpatialWave:ErrorGenerator"
+        assert e.value.identifier == "SpatialWave:InvalidSettings"
 
 
 @pytest.mark.parametrize("flag1", [0, 2, 4, 5])
