@@ -14,6 +14,7 @@ Changed:
 
 Fixed:
 
+- `runtests('tests')` failed in ten tests of `test_candidate_count_isolation` (`Unrecognized function or variable 'spatialWaveFitSettings'`) when the code folder was the current folder but not on the MATLAB path. The tests run the search in a temporary working folder; their setup now adds the code folder to the path, as the other three suite files do.
 - `testPointForecastMedians` could not be parsed in MATLAB when the Deep Learning Toolbox was installed (`Invalid syntax for calling function 'mae'`). It created `mse` and `mae` inside an `evalc` string; they are now outputs of the `evalc` call and are named `mseF` and `maeF`. The values checked are the same.
 
 Documentation:

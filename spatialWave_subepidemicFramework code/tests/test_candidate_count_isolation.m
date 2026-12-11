@@ -18,6 +18,11 @@ end
 function setup(testCase)
 root = fileparts(fileparts(mfilename('fullpath')));
 testCase.TestData.SourceRoot = root;
+% The search runs in a temporary working folder, so the toolbox functions it
+% calls (spatialWaveFitSettings and others) must be on the path, as in the
+% other suite files. Without this line the first runtests('tests') of a
+% MATLAB session failed here with "Unrecognized function or variable".
+addpath(root);
 oldWarnings = warning;
 testCase.addTeardown(@() warning(oldWarnings));
 warning('off','MATLAB:dispatcher:nameConflict');
