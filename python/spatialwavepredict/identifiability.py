@@ -223,7 +223,105 @@ def _localRanks(x):
 _NAMES = ["r", "p", "a", "K", "q", "alpha", "d"]
 
 
-def spatialWaveIdentifiability(Phatss, LB, UB, P0=None, settings=None, B2=None, boundHitTol=None, patchCap=None, flag1=None):
+def _q_factor(family):
+    """Minus log(K2 / K1) per unit q."""
+    return 1.0 if family == 1 else math.log(2.0)
+
+
+def spatialWaveStructuralDiagnostics(fitResult, LB=None, UB=None):
+    """Assess decline support on the calibration grid of one accepted fit.
+
+    A contribution requires growth above numerical tolerance after the
+    initial row. Neither the configured cap nor a final-time activation
+    establishes that the corresponding wave contributed incidence.
+    "equivalent" means a matched alternative exists at this q and within
+    the supplied bounds, holding the other parameters constant. "assess"
+    is not a positive identifiability verdict. No model is refitted.
+    """
+    result = Struct(nContributing=math.nan, family=math.nan, qStatus="unknown", familyStatus="unknown",
+                    rho=math.nan, rhoLower=math.nan, rhoUpper=math.nan,
+                    matchedQ=math.nan, matchInBounds=math.nan)
+    if not isinstance(fitResult, dict):
+        return result
+    def numeric(key):
+        try:
+            value = np.asarray(fitResult.get(key, []))
+            if value.dtype.kind in "iuf":
+                return value.astype(float, copy=False)
+        except (TypeError, ValueError):
+            pass
+        return np.empty(0)
+
+    x = numeric("componentCurves")
+    if x.ndim == 1:
+        x = x[:, None]
+    supported = False
+    if x.ndim == 2 and x.size and x.shape[0] > 1 and np.isfinite(x).all():
+        tol = 1e-8 * np.maximum(1.0, np.max(np.abs(x), axis=0))
+        growth = np.diff(x, axis=0)
+        contributes = np.any(growth > tol, axis=0)
+        n = int(contributes.sum())
+        # Gaps or a materially decreasing component invalidate the prefix argument.
+        supported = not np.any(growth < -tol) and np.all(contributes[:n])
+        if supported:
+            result.nContributing = n
+
+    flag = numeric("growthModel").ravel()
+    cap = numeric("patchCap").ravel()
+    if (flag.size == 1 and flag[0] == 0) or (cap.size == 1 and cap[0] == 1):
+        result.qStatus = result.familyStatus = "not applicable"
+        return result
+    spec = numeric("modelSpec").ravel()
+    if spec.size >= 3 and spec[2] in (1, 2):
+        result.family = int(spec[2])
+    if not supported or flag.size != 1 or flag[0] not in (1, 2, 3, 4, 5):
+        return result
+    # A flat component known to be active earlier can be at equilibrium.
+    # Its capacity may still constrain q. Avoid declaring equivalence here.
+    n = result.nContributing
+    onset = numeric("onsetFixed").ravel()
+    simultaneous = onset.size == 1 and onset[0] == 1
+    if 0 < n < x.shape[1] and (simultaneous or (
+        spec.size >= 2 and x[-1, n-1] > spec[1] + tol[n-1]
+    )):
+        return result
+    if result.nContributing < 2:
+        result.qStatus = result.familyStatus = "uninformed"
+        return result
+    parameters = numeric("parameters").ravel()
+    if parameters.size < 5 or not math.isfinite(parameters[4]) or not math.isfinite(result.family):
+        return result
+    q = float(parameters[4])
+    factor = _q_factor(result.family)
+    with np.errstate(over="ignore"):
+        ratio = float(np.exp(-factor * q))
+    if not math.isfinite(ratio) or ratio <= 0:
+        return result
+    result.qStatus, result.rho = "conditional", ratio
+    if result.nContributing >= 3 and q != 0:
+        result.familyStatus = "assess"
+        return result
+
+    # The first two capacities match if the other law has the same
+    # second-to-first ratio. At q=0 the equality extends to every wave.
+    result.matchedQ = q * factor / _q_factor(3 - result.family)
+    lo = float(np.ravel(LB)[4]) if np.size(LB) >= 5 else -math.inf
+    hi = float(np.ravel(UB)[4]) if np.size(UB) >= 5 else math.inf
+    slack = 1e-12 * max(1.0, abs(result.matchedQ))
+    result.matchInBounds = int(lo - slack <= result.matchedQ <= hi + slack)
+    result.familyStatus = "equivalent" if result.matchInBounds else "bounds restricted"
+    return result
+
+
+def _saved_structure(metadata):
+    """Unbox numeric scalars from a diagnostic saved inside a MATLAB struct."""
+    s = Struct(metadata)
+    for key in ("nContributing", "family", "rho", "matchedQ", "matchInBounds"):
+        s[key] = float(np.ravel(s[key])[0])
+    return s
+
+
+def spatialWaveIdentifiability(Phatss, LB, UB, P0=None, settings=None, B2=None, boundHitTol=None, patchCap=None, flag1=None, fitResult=None):
     """Identifiability report of one ranked model.
 
     Port of ``spatialWaveIdentifiability.m``.
@@ -252,6 +350,10 @@ def spatialWaveIdentifiability(Phatss, LB, UB, P0=None, settings=None, B2=None, 
     ``tradeoffPairs`` (rows ``[i, j, rho]``, ONE-BASED positions in the list,
     with ``|rho| >= tradeoffCorrelation``) and ``tradeoffs`` (the same as
     text, e.g. ``'K-q (-0.97)'``).
+
+    Supply the accepted ``fitResult`` to include ``pii.structural``.
+    An uninformed q is excluded from PII verdicts, counts and trade-offs.
+    Legacy calls without a fit retain their existing behavior.
 
     THE VERDICT of an estimated parameter, in this order:
 
@@ -340,10 +442,38 @@ def spatialWaveIdentifiability(Phatss, LB, UB, P0=None, settings=None, B2=None, 
     pii.tradeoffCorrelation = tradeoffCorrelation
     pii.weaklyIdentifiedPII = weaklyIdentifiedPII
 
+    # Structural support precedes the precision verdict. A saved summary
+    # can also be used when only bootstrapDiagnostics is available.
+    if isinstance(fitResult, dict) and fitResult:
+        if "qStatus" in fitResult:
+            st = _saved_structure(fitResult)
+        else:
+            st = spatialWaveStructuralDiagnostics(fitResult, LB, UB)
+        if st.qStatus == "conditional":
+            # q -> rho is decreasing. Transform the *opposite* endpoints.
+            st.rhoLower, st.rhoUpper = np.exp(-_q_factor(st.family) * np.array([hi[4], lo[4]]))
+        pii.structural = st
+        if np.size(fitResult.get("growthModel", [])) == 1:
+            flag1 = np.ravel(fitResult["growthModel"])[0]
+        if np.size(fitResult.get("patchCap", [])) == 1:
+            patchCap = np.ravel(fitResult["patchCap"])[0]
+    suppressed = {}
+    if flag1 == 0:
+        suppressed.update(K="not applicable", q="not applicable")
+    elif patchCap == 1:
+        suppressed["q"] = "not applicable"
+    elif "structural" in pii and pii.structural.qStatus != "conditional":
+        suppressed["q"] = pii.structural.qStatus
+
     # ---- verdict
     nk = keep.size
     pii.verdict = []
     for k in range(nk):
+        if pii.name[k] in suppressed:
+            pii.verdict.append(suppressed[pii.name[k]])
+            for column in _PII_COLUMNS:
+                pii[column][k] = np.nan
+            continue
         measure = pii.PII_ratio[k]
         if math.isnan(measure):
             measure = pii.PII_rangeFrac[k]  # log scale asked for, CI_LB <= 0
@@ -358,22 +488,14 @@ def spatialWaveIdentifiability(Phatss, LB, UB, P0=None, settings=None, B2=None, 
         else:
             verdict = "identified"
         pii.verdict.append(verdict)
-    inapplicable = ("q",) if patchCap == 1 else ()
-    if flag1 == 0:
-        inapplicable = ("K", "q")
-    for name in inapplicable:
-        k = pii.name.index(name)
-        pii.verdict[k] = "not applicable"
-        for field in _PII_COLUMNS:
-            pii[field][k] = np.nan
-    pii.nFree = sum(not fixed and verdict != "not applicable" for fixed, verdict in zip(pii.fixed, pii.verdict))
+    pii.nFree = sum(not fixed and name not in suppressed for fixed, name in zip(pii.fixed, pii.name))
     pii.nIdentified = sum(v == "identified" for v in pii.verdict)
 
     # ---- rank correlations between the parameters over the refits
     ranks = np.full((Phatss.shape[0], nk), np.nan)
     for k in range(nk):
         x = Phatss[:, keep[k]]
-        if pii.verdict[k] != "not applicable" and (not pii.fixed[k]) and np.all(np.isfinite(x)) and np.max(x) > np.min(x):
+        if pii.name[k] not in suppressed and (not pii.fixed[k]) and np.all(np.isfinite(x)) and np.max(x) > np.min(x):
             ranks[:, k] = _localRanks(x)
     pii.correlation = np.full((nk, nk), np.nan)
     pairs = []
@@ -393,7 +515,7 @@ def spatialWaveIdentifiability(Phatss, LB, UB, P0=None, settings=None, B2=None, 
     return pii
 
 
-def spatialWaveSavedIdentifiability(Phatss, P0, bootstrapDiagnostics, settings=None, patchCap=None):
+def spatialWaveSavedIdentifiability(Phatss, P0, bootstrapDiagnostics, settings=None, patchCap=None, fitResult=None):
     """Identifiability report of a saved fit.
 
     Port of ``spatialWaveSavedIdentifiability.m``: the report of
@@ -415,10 +537,14 @@ def spatialWaveSavedIdentifiability(Phatss, P0, bootstrapDiagnostics, settings=N
         return None
     if np.size(bootstrapDiagnostics["searchLB"]) != 7 or np.size(bootstrapDiagnostics["searchUB"]) != 7:
         return None
+    if fitResult is None:
+        previous = bootstrapDiagnostics.get("identifiability")
+        if isinstance(previous, dict):
+            fitResult = previous.get("structural")
     return spatialWaveIdentifiability(
         Phatss, bootstrapDiagnostics["searchLB"], bootstrapDiagnostics["searchUB"], P0, resolve_fit_settings(settings),
         patchCap=bootstrapDiagnostics.get("patchCap") if patchCap is None else patchCap,
-        flag1=bootstrapDiagnostics.get("growthModel"),
+        flag1=bootstrapDiagnostics.get("growthModel"), fitResult=fitResult,
     )
 
 
@@ -434,6 +560,8 @@ def spatialWavePrintPII(pii, heading=None, file=None):
     if not heading:
         heading = "Parameter identifiability (PII)"
     print("\n%s (%d bootstrap refits):" % (heading, pii.M), file=file)
+    if "structural" in pii:
+        print("  " + structural_summary(pii.structural), file=file)
     print(
         "  %-7s %10s %10s %10s %7s %7s %6s %7s %7s %6s %6s %7s  %s"
         % ("param", "estimate", "CI LB", "CI UB", "PII", "range", "scale", "box", "ratio", "atLB", "atUB", "MCSE",
@@ -441,8 +569,8 @@ def spatialWavePrintPII(pii, heading=None, file=None):
         file=file,
     )  # fmt: skip
     for k in range(len(pii.name)):
-        if pii.verdict[k] == "not applicable":
-            print("  %-7s  not applicable" % pii.name[k], file=file)
+        if pii.verdict[k] in ("not applicable", "uninformed", "unknown"):
+            print("  %-7s  %s" % (pii.name[k], pii.verdict[k]), file=file)
             continue
         if pii.fixed[k]:
             print("  %-7s %10.4g %s" % (pii.name[k], pii.estimate[k], "  fixed"), file=file)
@@ -498,6 +626,32 @@ def _number(x):
     return "%.10g" % x
 
 
+def structural_summary(s):
+    text = "Contributing subepidemics = %s, q %s, decline families %s." % (
+        _number(s.nContributing), s.qStatus, s.familyStatus)
+    if s.qStatus == "conditional":
+        text += " rho (K2/K1) = %.5g (conditional 95%% interval %.5g to %.5g)." % (s.rho, s.rhoLower, s.rhoUpper)
+    if math.isfinite(s.matchedQ):
+        other = "power law" if s.family == 1 else "exponential"
+        text += " Matching %s q = %.5g%s." % (
+            other, s.matchedQ, "" if s.matchInBounds else " (outside bounds)")
+    elif s.familyStatus == "assess":
+        text += " Compare decline families before inferring a preference."
+    return text
+
+
+_STRUCTURAL_COLUMNS = ("n_contributing,decline_family,q_status,family_status,rho,rho_lower,rho_upper,"
+                       "matched_q,match_in_bounds")
+
+
+def _structural_row(s):
+    if s is None:
+        return "NaN,NaN,unknown,unknown,NaN,NaN,NaN,NaN,NaN"
+    return ",".join([_number(s.nContributing), _number(s.family), s.qStatus, s.familyStatus,
+                     _number(s.rho), _number(s.rhoLower), _number(s.rhoUpper),
+                     _number(s.matchedQ), _number(s.matchInBounds)])
+
+
 _PII_COLUMNS = ["estimate", "median", "CI_LB", "CI_UB", "PII", "PII_rangeFrac", "PII_scale", "PII_box", "PII_ratio",
                 "fracLB", "fracUB", "MCSE_CI_LB", "MCSE_CI_UB", "MCSE_PII", "bound_LB", "bound_UB"]  # fmt: skip
 
@@ -533,8 +687,11 @@ def spatialWaveWritePII(filename, pii, ranks=None):
         fid.write("parameter")
         for c in _PII_COLUMNS:
             fid.write(",%s" % c)
-        fid.write(",fixed,verdict,most_correlated_with,rank_correlation\n")
+        extended = any("structural" in S for S in pii)
+        fid.write(",fixed,verdict,most_correlated_with,rank_correlation")
+        fid.write(("," + _STRUCTURAL_COLUMNS if extended else "") + "\n")
         for m, S in enumerate(pii):
+            suffix = "," + _structural_row(S.get("structural")) if extended else ""
             correlation = np.asarray(S["correlation"], dtype=float)
             for k in range(len(S["name"])):
                 if withRank:
@@ -550,5 +707,5 @@ def spatialWaveWritePII(filename, pii, ranks=None):
                     j = int(np.nanargmax(other))
                     partner, rho = S["name"][j], correlation[k, j]
                 fid.write(
-                    ",%d,%s,%s,%s\n" % (int(bool(np.ravel(S["fixed"])[k])), S["verdict"][k], partner, _number(rho))
+                    ",%d,%s,%s,%s%s\n" % (int(bool(np.ravel(S["fixed"])[k])), S["verdict"][k], partner, _number(rho), suffix)
                 )

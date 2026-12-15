@@ -182,7 +182,8 @@ for rank1=topmodels1
     weekdayCurve=spatialWaveWeekdayCurve(spatialWaveWeekdayFactors(data1(:,2),fitSettings),size(data1,1));
 
     % Revision SW-6: identifiability report of this ranked model (spatialWaveIdentifiability.m)
-    piiOne=spatialWaveSavedIdentifiability(Phatss,P0,bootstrapDiagnostics,modelIdentity.fitResult.patchCap);
+    piiOne=spatialWaveSavedIdentifiability(Phatss,P0,bootstrapDiagnostics, ...
+        modelIdentity.fitResult.patchCap,modelIdentity.fitResult);
     if ~isempty(piiOne)
         spatialWavePrintPII(piiOne,sprintf('Parameter identifiability (PII) of ranked model %d',rank1));
     end
@@ -216,7 +217,13 @@ for rank1=topmodels1
 
     MCSE=[std(Phatss(:,1))/sqrt(M) std(Phatss(:,2))/sqrt(M) std(Phatss(:,3))/sqrt(M) std(Phatss(:,4))/sqrt(M) std(Phatss(:,5))/sqrt(M) std(Phatss(:,6))/sqrt(M) std(Phatss(:,7))/sqrt(M)];
 
-    hasDecline = flag1~=0 && modelIdentity.fitResult.patchCap>1;
+    if isfield(piiOne,'structural')
+        support = piiOne.structural;
+    else
+        % Older fits may lack the search bounds required for a PII report.
+        support = spatialWaveStructuralDiagnostics(modelIdentity.fitResult);
+    end
+    hasDecline = strcmp(support.qStatus,'conditional');
     if flag1==0
         param_K0(:)=NaN; MCSE(4)=NaN;
     end
@@ -239,7 +246,11 @@ for rank1=topmodels1
     cad2=strcat('p=',num2str(param_p(end,1),2),'(95%CI:',num2str(param_p(end,2),2),',',num2str(param_p(end,3),2),')')
     cad3=strcat('a=',num2str(param_a(end,1),2),'(95%CI:',num2str(param_a(end,2),2),',',num2str(param_a(end,3),2),')')
     cad4=strcat('K=',num2str(param_K0(end,1),3),'(95%CI:',num2str(param_K0(end,2),3),',',num2str(param_K0(end,3),3),')')
-    cad5=strcat('q=',num2str(param_q(end,1),3),'(95%CI:',num2str(param_q(end,2),3),',',num2str(param_q(end,3),3),')')
+    if hasDecline
+        cad5=strcat('q=',num2str(param_q(end,1),3),'(95%CI:',num2str(param_q(end,2),3),',',num2str(param_q(end,3),3),')');
+    else
+        cad5=sprintf('q (%s)',support.qStatus);
+    end
 
     cad6=strcat('alpha=',num2str(param_alpha(end,1),3),'(95%CI:',num2str(param_alpha(end,2),3),',',num2str(param_alpha(end,3),3),')')
 
@@ -310,9 +321,10 @@ for rank1=topmodels1
     set(gcf,'color','white')
 
     subplot(2,4,4)
+    cla reset
     if ~hasDecline
         axis off
-        title('q (not applicable)')
+        title(cad5)
     else
         hist(Phatss(:,5))
         xlabel('q')
@@ -781,10 +793,16 @@ set(gca,'FontSize', 16);
 set(gcf,'color','white')
 
 subplot(3,2,5)
-line1=plot(param_qs(:,1),param_qs(:,2:end),'-o');
-set(line1,'linewidth',2)
-xlabel('Rank among selected refits')
-ylabel('q')
+cla reset
+if any(isfinite(param_qs(:,2)))
+    line1=plot(param_qs(:,1),param_qs(:,2:end),'-o');
+    set(line1,'linewidth',2)
+    xlabel('Rank among selected refits')
+    ylabel('q')
+else
+    axis off
+    title('q (unavailable)')
+end
 
 set(gca,'FontSize', 16);
 set(gcf,'color','white')

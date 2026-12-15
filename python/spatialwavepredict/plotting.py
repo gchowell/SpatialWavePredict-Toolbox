@@ -29,7 +29,7 @@ from .figures import (
     spatialWavePanelGrid,
 )
 from .forecast import DOUBLING_NAMES, _doubling_summary, _load_rank, _score_figure
-from .identifiability import spatialWavePrintPII, spatialWaveSavedIdentifiability
+from .identifiability import spatialWavePrintPII, spatialWaveSavedIdentifiability, spatialWaveStructuralDiagnostics
 from .io import OutputNames, writetable
 from .likelihood import getSpatialWaveObjective
 from .model import (
@@ -154,7 +154,7 @@ def plotFit_SW_subepidemicFramework(
 
         # Identifiability report of this ranked model, from the saved refits
         # and search bounds, with the report settings in force now.
-        piiOne = spatialWaveSavedIdentifiability(Phatss, P0, S.bootstrapDiagnostics, fitSettings, S.fitResult.patchCap)
+        piiOne = spatialWaveSavedIdentifiability(Phatss, P0, S.bootstrapDiagnostics, fitSettings, S.fitResult.patchCap, fitResult=S.fitResult)
         if piiOne is not None and verbose:
             spatialWavePrintPII(piiOne, "Parameter identifiability (PII) of ranked model %d" % rank1)
 
@@ -164,7 +164,8 @@ def plotFit_SW_subepidemicFramework(
         timevect = data1[:, 0]
 
         cis = [_ci(Phatss[:, k]) for k in range(7)]  # r p a K q alpha d
-        has_decline = flag1 != 0 and S.fitResult.patchCap > 1
+        support = piiOne.structural if piiOne is not None else spatialWaveStructuralDiagnostics(S.fitResult)
+        has_decline = support.qStatus == "conditional"
         if flag1 == 0:
             cis[3] = [np.nan] * 3
         if not has_decline:
@@ -187,7 +188,7 @@ def plotFit_SW_subepidemicFramework(
         cad1 = _label("r", param_r, 2)
         cad2 = _label("p", param_p, 2)
         cad4 = "K (not applicable)" if flag1 == 0 else _label("K", param_K0, 3)
-        cad5 = "q (not applicable)" if not has_decline else _label("q", param_q, 3)
+        cad5 = _label("q", param_q, 3) if has_decline else "q (%s)" % support.qStatus
         if verbose:
             print("Ranked model %d: %s  %s  %s  %s  %s" % (rank1, cad1, cad2, _label("a", param_a, 2), cad4, cad5))
             if method1 in (3, 4, 5):
@@ -367,6 +368,10 @@ def plotFit_SW_subepidemicFramework(
         fig.clf()
         for k, (name, label) in enumerate((("r", "r"), ("p", "p"), ("a", "a"), ("K0", "$K_0$"), ("q", "q"))):
             ax = fig.add_subplot(3, 2, k + 1)
+            if name == "q" and not np.isfinite(P[name][:, 1]).any():
+                ax.set_axis_off()
+                ax.set_title("q (unavailable)")
+                continue
             ax.plot(P[name][:, 0], P[name][:, 1:], "-o", linewidth=2)
             ax.set_xlabel("Rank among selected refits", fontsize=fs)
             ax.set_ylabel(label, fontsize=fs)

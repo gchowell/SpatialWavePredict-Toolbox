@@ -6,21 +6,26 @@ The **fit revision** (`spatialWaveFitRevision.m`, `spatialWaveFitRevision()` in 
 
 ## Unreleased
 
-No fitted number changes: the version stays 2.1.0 and the fit revision stays SW-15.
+Fitted values are unchanged. The version stays 2.1.0 and the fit revision stays SW-15.
 
-Changed:
+### Decline diagnostics
+
+- Both ports check the contributions of the accepted components before classifying the precision of the decline exponent. Reports now include the conditional carrying-capacity ratio, the matched exponent when applicable and a check against the search bounds.
+- The forecast identifiability CSV appends nine columns. Existing SW-15 fits can be reported again without refitting. Model scores, simulator parameters and forecast calculations are unchanged.
+
+### Other changes
 
 - `method1 = 2` (Pearson chi-squared) is accepted with `dist1 = 1` (Poisson) only. With `dist1 = 0` or `2` nothing sets the noise scale `factor1` of the bootstrap: MATLAB stopped in the error generator after the search in a new session and otherwise reused the value an earlier run had left in the global variable, and the Python port stopped with `SpatialWave:ErrorGenerator`. `spatialWaveErrorStructure` now refuses the pair with `SpatialWave:InvalidSettings` before the search starts, in both languages. A script that ran Pearson fits with `dist1 = 0` or `2` after another fit in the same MATLAB session has to set `dist1 = 1`.
 
-Fixed:
+### Fixes
 
 - `runtests('tests')` failed in ten tests of `test_candidate_count_isolation` (`Unrecognized function or variable 'spatialWaveFitSettings'`) when the code folder was the current folder but not on the MATLAB path. The tests run the search in a temporary working folder; their setup now adds the code folder to the path, as the other three suite files do.
 - `testPointForecastMedians` could not be parsed in MATLAB when the Deep Learning Toolbox was installed (`Invalid syntax for calling function 'mae'`). It created `mse` and `mae` inside an `evalc` string; they are now outputs of the `evalc` call and are named `mseF` and `maeF`. The values checked are the same.
 
-Documentation:
+### Documentation
 
-- README: the method table gives the rule for `method1 = 2`; the output table lists `MCSES-topRanked-*.csv` and `SCIs-topRanked-*.csv`; the quick start says that `runtests('tests')` runs four suite files (15 tests) and lists the seven checks that are run by name.
-- Python README: test counts (406 without the slow tests, 460 in all); the output example names all eleven columns of a trajectory CSV; the note on `method1 = 2` describes the new error.
+- The MATLAB quick start describes the three benchmark CSVs, the 15 tests in four suites and the eight checks run by name. The method table gives the rule for `method1 = 2`. The output table lists `MCSES-topRanked-*.csv` and `SCIs-topRanked-*.csv`.
+- The Python README gives the updated test counts (412 outside the slow group, 467 in all), names all eleven columns of a trajectory CSV and explains the new error for `method1 = 2`.
 
 ## 2.1.0 — 2026-12-10 (fit revision SW-15)
 

@@ -332,14 +332,14 @@ def Run_SW_subepidemicFramework(
         shutil.rmtree(stageDir, ignore_errors=True)
 
     # Report (do not remove) ranked models with the same curve over the
-    # calibration period: wave candidates whose threshold was not reached.
+    # calibration period, including matched decline laws.
     sameCurvePairs = spatialWaveSameCurveModels(finalRanking.fits)
     if sameCurvePairs.shape[0] > 0:
         spatialWaveWarning(
             "SpatialWave:SameCurveModels",
-            "Ranked models %s have the same fitted curve over the calibration period. They differ only in an "
-            "onset threshold that was not reached, so the data do not tell them apart; their forecasts "
-            "differ through C_thr and q alone. Consider a smaller topmodelsx.",
+            "Ranked models %s have the same fitted curve over the calibration period. Unreached thresholds "
+            "or equivalent decline laws can give the same curve but different forecasts. "
+            "Check the structural diagnostics before interpreting the ranking.",
             ", ".join("%d and %d" % (a, b) for a, b in sameCurvePairs),
         )
     if verbose:

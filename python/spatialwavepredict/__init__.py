@@ -42,6 +42,7 @@ from .identifiability import (
     spatialWavePrintPII,
     spatialWaveQuantileMCSE,
     spatialWaveSavedIdentifiability,
+    spatialWaveStructuralDiagnostics,
     spatialWaveWritePII,
 )
 from .io import OutputNames, getData, load_mat, readtable, save_mat, writetable

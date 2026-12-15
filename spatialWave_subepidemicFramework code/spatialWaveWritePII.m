@@ -7,7 +7,8 @@ function spatialWaveWritePII(filename, pii, ranks)
 %   One row per parameter: the columns of the printed table at full
 %   precision, the search bounds, whether the parameter is fixed, the
 %   verdict, and the parameter it is most strongly correlated with over the
-%   refits (rank correlation).
+%   refits (rank correlation). If available, model-level structural
+%   diagnostics follow the parameter columns, repeated for each row.
 %
 %   Revision SW-6 (after subepidemicWritePII.m of the SubEpiPredict toolbox).
 %
@@ -31,9 +32,24 @@ if withRank
 end
 fprintf(fid,'parameter');
 fprintf(fid,',%s',cols{:});
-fprintf(fid,',fixed,verdict,most_correlated_with,rank_correlation\n');
+fprintf(fid,',fixed,verdict,most_correlated_with,rank_correlation');
+withStructural = any(cellfun(@(s) isfield(s,'structural'),pii(:)));
+if withStructural
+    fprintf(fid,',n_contributing,decline_family,q_status,family_status,rho,rho_lower,rho_upper,matched_q,match_in_bounds');
+end
+fprintf(fid,'\n');
 for m = 1:numel(pii)
     S = pii{m};
+    extra = '';
+    if isfield(S,'structural')
+        d = S.structural;
+        extra = sprintf(',%s,%s,%s,%s,%s,%s,%s,%s,%s',localNumber(d.nContributing), ...
+            localNumber(d.family),d.qStatus,d.familyStatus,localNumber(d.rho), ...
+            localNumber(d.rhoLower),localNumber(d.rhoUpper),localNumber(d.matchedQ), ...
+            localNumber(d.matchInBounds));
+    elseif withStructural
+        extra = ',NaN,NaN,unknown,unknown,NaN,NaN,NaN,NaN,NaN';
+    end
     for k = 1:numel(S.name)
         if withRank
             fprintf(fid,'%d,',ranks(m));
@@ -50,7 +66,7 @@ for m = 1:numel(pii)
             [~,j] = max(other);          % max ignores NaN
             partner = S.name{j}; rho = S.correlation(k,j);
         end
-        fprintf(fid,',%d,%s,%s,%s\n',S.fixed(k),S.verdict{k},partner,localNumber(rho));
+        fprintf(fid,',%d,%s,%s,%s%s\n',S.fixed(k),S.verdict{k},partner,localNumber(rho),extra);
     end
 end
 fclose(fid);

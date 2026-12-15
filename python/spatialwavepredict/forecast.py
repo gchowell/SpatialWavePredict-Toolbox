@@ -17,7 +17,7 @@ from .doubling import getDoublingTimeCurve
 from .errors import SpatialWaveError, spatialWaveWarning
 from .figures import COMPONENT_COLORS, FONT_SIZE, GRAY7, date_ticks, plot_curves, series_dates, spatialWavePanelGrid
 from .fitting import _fit_file_stem
-from .identifiability import spatialWaveSavedIdentifiability, spatialWaveWritePII
+from .identifiability import spatialWaveSavedIdentifiability, spatialWaveWritePII, structural_summary
 from .io import QUANT_NAMES_RANKED, OutputNames, snapshot_rows, getData, load_mat, save_mat, writetable
 from .model import simulateSpatialWave, spatialWaveForecastExtraPatches
 from .noise import AddPoissonError
@@ -575,13 +575,14 @@ def plotForecast_SW_subepidemicFramework(
 
         # Identifiability report of this ranked model, from the saved bootstrap
         # refits and search bounds, with the report settings in force now.
-        piiOne = spatialWaveSavedIdentifiability(Phatss, S.P0, S.bootstrapDiagnostics, fitSettings, S.fitResult.patchCap)
+        piiOne = spatialWaveSavedIdentifiability(Phatss, S.P0, S.bootstrapDiagnostics, fitSettings, S.fitResult.patchCap, fitResult=S.fitResult)
         if piiOne is not None:
             piiRanked.append(piiOne)
             piiRanks.append(rankx)
             identifiabilityOut = np.vstack([identifiabilityOut, [rankx, piiOne.nFree, piiOne.nIdentified]])
             spatialWaveWritePII(names.csv("identifiability"), piiRanked, piiRanks)
             if verbose:
+                print("  " + structural_summary(piiOne.structural))
                 notNames = [n for n, v in zip(piiOne.name, piiOne.verdict) if v == "not identified"]
                 print(
                     "Identifiability of ranked model %d: %d of %d estimated parameter(s) identified; "

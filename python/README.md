@@ -160,6 +160,25 @@ SW-14 applies the original smoothing to simulated observations during each boots
 
 Run the seeded coverage example in `docs/validation/bootstrap_smoothing.py` from the Python directory. In 40 simulated logistic outbreaks with a known growth rate and additive reporting noise, the nominal 95% intervals covered the growth rate in 31 runs and the next observation in 39. These results apply to that single simulation design.
 
+## Decline diagnostics
+
+The fit, plot and forecast functions now check how many components produced incidence during calibration. With a single contributing wave in a multicomponent model, the practical report labels `q` as `uninformed`. With two, inspect the carrying-capacity ratio `rho` and the matching exponent of the other family. With three or more, `assess` leaves the choice open. See [interpretation and CSV columns](../README.md#what-the-calibration-window-tells-you-about-decline).
+
+To refresh an existing SW-15 report without a new fit, set `rank_file` to the saved rank MAT file and run
+
+```python
+import spatialwavepredict as sw
+
+s = sw.load_mat(rank_file)
+pii = sw.spatialWaveSavedIdentifiability(
+    s.Phatss, s.P0, s.bootstrapDiagnostics, fitResult=s.fitResult
+)
+print(pii.structural)
+sw.spatialWavePrintPII(pii)
+```
+
+The standalone helper `sw.spatialWaveStructuralDiagnostics(s.fitResult, s.bootstrapDiagnostics.searchLB, s.bootstrapDiagnostics.searchUB)` computes the count, point ratio and equivalence check without bootstrap intervals. A fresh fit stores the full result in `bootstrapDiagnostics.identifiability.structural`. Calls with neither fit context nor a previously saved diagnostic preserve the original report.
+
 ## Outputs
 
 The files have the names and columns the main README lists (`ABC-original-*.mat`, `FinalFit-original-*.mat`, `modifiedLogisticPatch-original-*-rank-k.mat`, `ranked(k)-*.csv`, `Ensemble(k)-*.csv`, `quantile-*`, `doublingTimes-*`, `AICc-topRanked-*` for likelihood fits or `penalized_pearson_chi2-topRanked-*` for method 2, `parameters-topRanked-*`, `performance-*`, `identifiability-*`, `Rt-*`, `rolling-forecast-*`, `rolling-log-*`). CSV numbers have 15 significant digits. The MAT files are in MATLAB's version 5 format and hold the variables the plotting, forecast and Rt functions read (`RMSES`, `PS`, `Phatss`, `curves`, `data1`, `P0`, `fitResult`, `fitRunId`, `fitSettings`, `bootstrapDiagnostics`, ...), not the whole workspace MATLAB saves. A fit made in one language has not been tested with the plotting functions of the other.
@@ -196,8 +215,9 @@ One rule is the same in both languages and worth knowing: `method1 = 2` (Pearson
 
 ```bash
 cd python
-python -m pytest -m "not slow"     # 406 tests, about 1 minute
-python -m pytest                   # 460 tests, about 8 minutes
+python -m pytest tests/test_structural_diagnostics.py
+python -m pytest -m "not slow"     # 412 tests
+python -m pytest                   # 467 tests
 ```
 
 The tests include ports of the MATLAB test folder: `spatialWaveSelfCheck` (45 checks, with the reference values the MATLAB file states), `spatialWaveEnsembleCheck` (38 checks), `test_candidate_count_isolation`, `test_selected_decline_family_wiring` and `spatialWaveFitDiagnostic`. The others were written for the port. They check each function against an independent calculation (closed-form growth curves, the negative binomial of `scipy.stats`, hand-computed AICc, WIS, weighted quantiles and rolling summaries, the moments of every error structure), the simulator against a line-by-line port of `simulateSpatialWave.m` that integrates the coupled system with events, the error identifiers, and whole runs with small settings: fit, final ranking and its guards, plots, forecasts with every weight code, ensembles, Rt, every estimation method and growth model, simultaneous onsets, the weekday adjustment, weekly and yearly data, several areas, repeatability with a seed, parallel against serial, and the rolling forecast with reuse of saved fits and interval adjustment.

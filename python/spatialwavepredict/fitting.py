@@ -31,7 +31,7 @@ from scipy.special import gammaln
 
 from .aicc import criterion_labels, get_nparams, getAICc, spatialWaveAICcAdjustment
 from .errors import SpatialWaveError, spatialWaveWarning
-from .identifiability import spatialWaveIdentifiability, spatialWavePrintPII
+from .identifiability import spatialWaveIdentifiability, spatialWavePrintPII, spatialWaveStructuralDiagnostics
 from .likelihood import getSpatialWaveObjective, spatialWaveObjective
 from .model import simulateSpatialWave, spatialWaveOdeOptions, spatialWavePatchCap
 from .noise import AddPoissonError, getMeanVarianceRatio
@@ -1508,9 +1508,13 @@ def fittingModifiedLogisticFunctionPatchMultiple(
     # <=============================================================================================>
     # <======================== Vector with parameter estimates ====================================>
     # <=============================================================================================>
-    Ptrue = np.array([r_hat, p_hat, a_hat, K_hat, q_hat, alpha_hat, d_hat])
     if verbose:
-        print("\nRanked model %d, estimates [r p a K q alpha d]: %s" % (rank1, mat2str(Ptrue, 5)))
+        display = np.array(fitResult.parameters, dtype=float, copy=True)
+        if flag1 == 0:
+            display[3] = np.nan
+        if spatialWaveStructuralDiagnostics(fitResult, LB, UB).qStatus != "conditional":
+            display[4] = np.nan
+        print("\nRanked model %d, estimates [r p a K q alpha d]: %s" % (rank1, mat2str(display, 5)))
         print("Bootstrap: %d refits of ranked model %d ..." % (M, rank1))
 
     # <=============================================================================================>
@@ -1557,7 +1561,9 @@ def fittingModifiedLogisticFunctionPatchMultiple(
     # The identifiability report of this ranked model, from the refits just
     # made: PII, share of the search range, share of refits at each bound,
     # Monte Carlo error, verdict per parameter and the pairs that trade off.
-    bootstrapDiagnostics.identifiability = spatialWaveIdentifiability(Phatss, LB, UB, P, fitSettings, patchCap=patchCap, flag1=flag1)
+    bootstrapDiagnostics.identifiability = spatialWaveIdentifiability(
+        Phatss, LB, UB, P, fitSettings, patchCap=patchCap, flag1=flag1, fitResult=fitResult
+    )
     if verbose:
         spatialWavePrintPII(
             bootstrapDiagnostics.identifiability, "Parameter identifiability (PII) of ranked model %d" % rank1
@@ -1588,6 +1594,8 @@ def fittingModifiedLogisticFunctionPatchMultiple(
             % (nActiveFit, int(np.sum(bootstrapDiagnostics.nActive > nActiveFit)))
         )
         for k in range(7):
+            if k == 4 and np.isnan(display[4]):
+                continue
             if atLower[k] > 0:
                 print("   %s at its lower bound (%g) in %d of %d refits" % (_PARAMETER_NAMES[k], LB[k], atLower[k], M))
             if atUpper[k] > 0:

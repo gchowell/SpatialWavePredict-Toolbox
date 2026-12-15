@@ -14,7 +14,7 @@ The bundled example forecasts daily reported U.S. COVID-19 cases from **May 11, 
 
 ### 1. Open the code directory in MATLAB
 
-Download the repository using **Code → Download ZIP**, or clone it in a terminal.
+Download the repository using **Code → Download ZIP**, or clone it in a terminal. Keep the entire directory structure when extracting or moving the toolbox. The MATLAB benchmark test reads three CSV files from [docs/point-benchmark](docs/point-benchmark/), one level above the MATLAB code folder.
 
 ```bash
 git clone https://github.com/gchowell/SpatialWavePredict-Toolbox.git
@@ -46,9 +46,10 @@ spatialWaveSelfCheck();
 spatialWaveEnsembleCheck();   % ensemble weights, weighted quantiles and scores
 ```
 
-`runtests('tests')` runs the four suite files in `tests/` (15 tests), which include the two checks above. Seven further checks are plain functions in the code directory. `runtests` does not collect them, so run each by name. A check that returns without an error has passed.
+`runtests('tests')` runs the four suite files in `tests/` (15 tests), which include the two checks above. Eight further checks are plain functions in the code directory. `runtests` does not collect them, so run each by name. A check that returns without an error has passed.
 
 ```matlab
+testStructuralDiagnostics   % decline support, matched families, saved fit reports and CSV
 testSW15                    % generalized-growth activation, first-count conditioning, AICc counts
 testForecastRevisions       % held-out observations, target dates, doubling times, bootstrap refits
 testAICcLabels              % ranking score, its columns and labels for each method
@@ -191,6 +192,38 @@ Inspect `R.byDate` for differences across origins and `R.status` and `R.notes` f
 
 Each ranked fit reports how precisely its continuous parameters are estimated within the chosen model and search bounds. The forecast function exports one row per parameter and rank in `identifiability-*.csv`. The bootstrap holds the selected onset threshold and decline family fixed across refits.
 
+### What the calibration window tells you about decline
+
+The report checks the accepted cumulative component curves before classifying the precision of $q$. A component contributes if a post-initial increment exceeds $10^{-8}$ times the larger of one and its maximum absolute cumulative value. The count excludes dormant seeds and a component that first activates at the final time. It can be smaller than both the configured cap and the activation count. This is a targeted check of the decline equations. A general structural identifiability proof would require a separate analysis.
+
+| Calibration support | `q_status` | Interpretation of `family_status` |
+| --- | --- | --- |
+| Generalized growth or a model configured for a single component | `not applicable` | There is no decline effect to estimate. |
+| Fewer than two contributing components in a wave model | `uninformed` | The observed window cannot inform decline. A future wave can still depend on the simulator value of $q$. |
+| Two contributors | `conditional` | `equivalent` means the other family can reproduce both capacities with its matched exponent. `bounds restricted` means that exponent is outside the specified search interval. |
+| Three or more contributors | `conditional` | `assess` calls for comparing the families. When $q=0$ they remain equivalent for every component. |
+| Insufficient or inconsistent fit information | `unknown` | Check the input curves. A flat component after a clear earlier activation could be at equilibrium. |
+
+Only a conditional $q$ gets a precision verdict. When the report suppresses $q$, its row retains the reason and its estimates and precision fields are NaN. It drops out of the practical parameter counts and trade-offs. The stored simulator inputs, likelihood, AICc parameter count, ranks and forecasts are unchanged.
+
+Each row in the forecast identifiability CSV includes `n_contributing`, `decline_family` (1 exponential, 2 power law), `q_status`, `family_status`, `rho`, `rho_lower`, `rho_upper`, `matched_q` and `match_in_bounds`. The ratio $\rho=K_2/K_1$ is $\exp(-q)$ for the exponential family and $2^{-q}$ for the power law. It describes carrying capacities, even when the second component has only partially developed. The conditional 95% interval transforms the upper and lower bootstrap limits for $q$ in reverse order. It excludes uncertainty in selecting the threshold and family.
+
+For example, $q_{\mathrm{exp}}=0.3$ and $q_{\mathrm{power}}=0.3/\log(2)$ give the same $\rho\approx0.741$. The match holds the threshold and remaining parameters fixed. It does not require both models to appear in the ranking. The helper uses the supplied shared bounds, or an unrestricted mathematical comparison when they are omitted. No preference between the families follows from a narrow interval for $q$.
+
+A fresh fit stores the diagnostic under `bootstrapDiagnostics.identifiability.structural`. To update a report from a saved SW-15 rank file, use the usual fit or forecast plotting command, or load one file directly.
+
+```matlab
+S = load(rankFile);  % path to a modifiedLogisticPatch-...-rank-k.mat file
+pii = spatialWaveSavedIdentifiability(S.Phatss, S.P0, S.bootstrapDiagnostics, ...
+    S.fitResult.patchCap, S.fitResult);
+disp(pii.structural)
+spatialWavePrintPII(pii)
+```
+
+For a check without bootstrap intervals, call `spatialWaveStructuralDiagnostics(S.fitResult, S.bootstrapDiagnostics.searchLB, S.bootstrapDiagnostics.searchUB)`. Standalone calls without a fit or a saved structural report retain the legacy precision analysis.
+
+### Reading the precision report
+
 | Read this field | What it tells you |
 | --- | --- |
 | `CI_LB`, `CI_UB`, `PII` | The 95% bootstrap interval and its log-width, $\log_{10}(\mathrm{CI}_{UB}/\mathrm{CI}_{LB})$. A PII of 1 means a tenfold span. The log-width is defined for a positive lower interval limit. |
@@ -198,7 +231,7 @@ Each ranked fit reports how precisely its continuous parameters are estimated wi
 | `fracLB`, `fracUB`, `MCSE_PII` | Fractions of refits near each search bound and Monte Carlo standard error of the log-width. |
 | `verdict`, `most_correlated_with`, `rank_correlation` | The practical-identifiability classification and the strongest pairwise association across refits. The printed report flags trade-offs at absolute rank correlation of at least 0.9 by default. |
 
-For example, a strong $r$–$p$ trade-off means that different growth coefficients and exponents produced similar fitted curves. Read each interval alongside the correlations and the number of unresolved bootstrap refits. The code can retain a valid optimizer endpoint from an unresolved refit, marked in `bootstrapDiagnostics.usedFallback`. These diagnostics describe practical identifiability under the selected data, bounds and bootstrap assumptions. Structural identifiability requires a separate analysis. [Identifiability calculations][pii]
+For example, a strong $r$–$p$ trade-off means that different growth coefficients and exponents produced similar fitted curves. Read each interval alongside the correlations and the number of unresolved bootstrap refits. The code can retain a valid optimizer endpoint from an unresolved refit, marked in `bootstrapDiagnostics.usedFallback`. These diagnostics describe practical identifiability under the selected data, bounds and bootstrap assumptions. [Identifiability calculations][pii]
 
 ## Effective reproduction number
 

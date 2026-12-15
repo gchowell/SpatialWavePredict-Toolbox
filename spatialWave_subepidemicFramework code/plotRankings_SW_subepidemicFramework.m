@@ -224,7 +224,6 @@ for run_id=-1
         p_hat=PS(index1,2)
         a_hat=PS(index1,3)
         K_hat=PS(index1,4)
-        q_hat=PS(index1,5)
         
         alpha_hat=PS(index1,end-1);
         d_hat=PS(index1,end);
@@ -254,6 +253,10 @@ for run_id=-1
         % accepted score; a new solve could use different initialization.
         acceptedFit=finalRanking.fits{index1};
         x=acceptedFit.componentCurves;
+        support=spatialWaveStructuralDiagnostics(acceptedFit);
+        if strcmp(support.qStatus,'conditional')
+            fprintf('q = %.5g\n',acceptedFit.parameters(5));
+        end
 
         % Revision SW-1: incidence without the one-case seeds of the
         % sub-epidemics that start later (spatialWaveIncidence.m).
@@ -323,7 +326,7 @@ for run_id=-1
         
         
         'ABC estimates:'
-        '[npatches onset_thr q]'
+        '[npatches onset_thr]'
         
         [npatches onset_thr]
         

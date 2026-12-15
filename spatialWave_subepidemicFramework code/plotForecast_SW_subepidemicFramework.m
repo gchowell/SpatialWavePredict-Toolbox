@@ -279,7 +279,8 @@ for run_id=-1
         if getperformance && spatialWaveSnapshotRows(datevecfirst1,DT,datevecend1) <= nSnapshot
             getperformance = 0;
         end
-        piiOne=spatialWaveSavedIdentifiability(Phatss,P0,bootstrapDiagnostics,modelIdentity.fitResult.patchCap);
+        piiOne=spatialWaveSavedIdentifiability(Phatss,P0,bootstrapDiagnostics, ...
+            modelIdentity.fitResult.patchCap,modelIdentity.fitResult);
         if ~isempty(piiOne)
             piiRanked{end+1}=piiOne; %#ok<AGROW>
             piiRanks(end+1)=rankx; %#ok<AGROW>
@@ -290,6 +291,9 @@ for run_id=-1
             if isempty(piiOne.tradeoffs), tradeText='none'; else, tradeText=strjoin(piiOne.tradeoffs',', '); end
             fprintf('Identifiability of ranked model %d: %d of %d estimated parameter(s) identified; not identified: %s; trade-offs: %s\n', ...
                 rankx,piiOne.nIdentified,piiOne.nFree,notText,tradeText);
+            if isfield(piiOne,'structural')
+                spatialWavePrintStructuralDiagnostics(piiOne.structural);
+            end
         end
 
         rankx

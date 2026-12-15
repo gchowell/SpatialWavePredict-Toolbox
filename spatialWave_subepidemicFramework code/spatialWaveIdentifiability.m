@@ -1,4 +1,4 @@
-function pii = spatialWaveIdentifiability(Phatss, LB, UB, P0, settings, B2, boundHitTol,patchCap,flag1)
+function pii = spatialWaveIdentifiability(Phatss, LB, UB, P0, settings, B2, boundHitTol,patchCap,flag1,fitResult)
 %SPATIALWAVEIDENTIFIABILITY Identifiability report of one ranked model.
 %   pii = spatialWaveIdentifiability(Phatss, LB, UB, P0)
 %   pii = spatialWaveIdentifiability(Phatss, LB, UB, P0, settings, B2, boundHitTol)
@@ -18,6 +18,9 @@ function pii = spatialWaveIdentifiability(Phatss, LB, UB, P0, settings, B2, boun
 %               tradeoffCorrelation.
 %     B2           resamples of the Monte Carlo error (default 500)
 %     boundHitTol  relative tolerance of "at a bound" (default 1e-3)
+%     patchCap, flag1  fitted component cap and growth model
+%     fitResult    optional accepted fit. Check calibration support for q
+%                  before applying practical identifiability criteria.
 %
 %   Output: a struct. One entry per reported parameter (k-by-1 fields); r, p,
 %   a, K and q are always listed, alpha and d only when the estimation
@@ -39,8 +42,10 @@ function pii = spatialWaveIdentifiability(Phatss, LB, UB, P0, settings, B2, boun
 %     bound_LB, bound_UB  the search bounds
 %     fixed          true where LB == UB (the parameter is not estimated)
 %     verdict        'fixed', 'identified', 'weakly identified', 'at a bound'
-%                    or 'not identified'
+%                    'not identified', 'not applicable', 'uninformed' or 'unknown'
 %   Scalars and tables:
+%     structural     optional spatialWaveStructuralDiagnostics report with
+%                    conditional 95% limits for rho = K2/K1
 %     M, B2, boundHitTol, notIdentifiedRatio, weaklyIdentifiedPII,
 %     tradeoffCorrelation
 %     nFree          number of estimated parameters
@@ -160,10 +165,50 @@ pii.notIdentifiedRatio = notIdentifiedRatio;
 pii.tradeoffCorrelation = tradeoffCorrelation;
 pii.weaklyIdentifiedPII = weaklyIdentifiedPII;
 
-% ---- verdict
+% ---- structural support precedes the practical verdict
+if nargin<8, patchCap = []; end
+if nargin<9, flag1 = []; end
+if nargin>=10 && isstruct(fitResult) && isscalar(fitResult) && ~isempty(fieldnames(fitResult))
+    flag1 = localField(fitResult,'growthModel',flag1);
+    patchCap = localField(fitResult,'patchCap',patchCap);
+    if isfield(fitResult,'qStatus')
+        % An earlier report may be available without the fitted curves.
+        S = fitResult;
+    else
+        S = spatialWaveStructuralDiagnostics(fitResult,LB,UB);
+    end
+    % The ratio decreases with q. Reverse the percentile endpoints.
+    if isfinite(S.rho)
+        if S.family==1
+            S.rhoLower = exp(-hi(5));
+            S.rhoUpper = exp(-lo(5));
+        else
+            S.rhoLower = 2^(-hi(5));
+            S.rhoUpper = 2^(-lo(5));
+        end
+    end
+    pii.structural = S;
+end
+unused = false(size(pii.name));
+qVerdict = 'not applicable';
+if isequal(flag1,0)
+    unused = ismember(pii.name,{'K','q'});
+elseif isequal(patchCap,1)
+    unused(5) = true;
+elseif isfield(pii,'structural')
+    qVerdict = pii.structural.qStatus;
+    unused(5) = ~strcmp(qVerdict,'conditional');
+end
+
+% ---- practical verdict
 nk = numel(keep);
 pii.verdict = cell(nk,1);
 for k = 1:nk
+    if unused(k)
+        pii.verdict{k} = 'not applicable';
+        if k==5, pii.verdict{k} = qVerdict; end
+        continue
+    end
     measure = pii.PII_ratio(k);
     if isnan(measure)
         measure = pii.PII_rangeFrac(k);   % log scale asked for, CI_LB <= 0
@@ -180,28 +225,21 @@ for k = 1:nk
         pii.verdict{k} = 'identified';
     end
 end
-unused=false(size(pii.name));
-if nargin>=9 && isequal(flag1,0)
-    unused=ismember(pii.name,{'K','q'});
-elseif nargin>=8 && isequal(patchCap,1)
-    unused=strcmp(pii.name,'q');
-end
 for k=find(unused(:))'
-    pii.verdict{k} = 'not applicable';
     fields = {'estimate','median','CI_LB','CI_UB','PII','PII_rangeFrac','PII_scale', ...
         'PII_box','PII_ratio','fracLB','fracUB','MCSE_CI_LB','MCSE_CI_UB','MCSE_PII','bound_LB','bound_UB'};
     for j=1:numel(fields)
         pii.(fields{j})(k) = NaN;
     end
 end
-pii.nFree = sum(~pii.fixed & ~strcmp(pii.verdict,'not applicable'));
+pii.nFree = sum(~pii.fixed & ~unused);
 pii.nIdentified = sum(strcmp(pii.verdict,'identified'));
 
 % ---- rank correlations between the parameters over the refits
 ranks = nan(size(Phatss,1),nk);
 for k = 1:nk
     x = Phatss(:,keep(k));
-    if ~strcmp(pii.verdict{k},'not applicable') && ~pii.fixed(k) && all(isfinite(x)) && max(x)>min(x)
+    if ~unused(k) && ~pii.fixed(k) && all(isfinite(x)) && max(x)>min(x)
         ranks(:,k) = localRanks(x);
     end
 end

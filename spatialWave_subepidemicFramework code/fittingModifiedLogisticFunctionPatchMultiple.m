@@ -226,8 +226,12 @@ ylabel('Incidence')
 % <======================== Vector with parameter estimates ====================================>
 % <=============================================================================================>
 
-Ptrue=[r_hat p_hat a_hat K_hat q_hat alpha_hat d_hat];
-fprintf('\nRanked model %d, estimates [r p a K q alpha d]: %s\n',rank1,mat2str(full(Ptrue),5));
+% Mask unsupported entries only in the displayed copy.
+displayP=fitResult.parameters;
+support=spatialWaveStructuralDiagnostics(fitResult,LB,UB);
+if flag1==0, displayP(4)=NaN; end
+if ~strcmp(support.qStatus,'conditional'), displayP(5)=NaN; end
+fprintf('\nRanked model %d, estimates [r p a K q alpha d]: %s\n',rank1,mat2str(full(displayP),5));
 fprintf('Bootstrap: %d refits of ranked model %d ...\n',M,rank1);
 
 % <=============================================================================================>
@@ -276,7 +280,7 @@ bootstrapDiagnostics.parameterNames={'r','p','a','K','q','alpha','d'};
 % (spatialWaveIdentifiability.m), from the refits just made: PII, share of
 % the search range, share of refits at each bound, Monte Carlo error,
 % verdict per parameter and the pairs of parameters that trade off.
-bootstrapDiagnostics.identifiability=spatialWaveIdentifiability(Phatss,LB,UB,P,fitSettings,[],[],patchCap,flag1);
+bootstrapDiagnostics.identifiability=spatialWaveIdentifiability(Phatss,LB,UB,P,fitSettings,[],[],patchCap,flag1,fitResult);
 spatialWavePrintPII(bootstrapDiagnostics.identifiability, ...
     sprintf('Parameter identifiability (PII) of ranked model %d',rank1));
 piiReport=bootstrapDiagnostics.identifiability;
@@ -297,6 +301,7 @@ fprintf('Unresolved bootstrap datasets: %d\n', M - acceptedBootstrap);
 fprintf('Refits with fewer than %d active sub-epidemics: %d\n', nActiveFit, sum(bootstrapDiagnostics.nActive<nActiveFit));
 fprintf('Refits with more than %d active sub-epidemics: %d\n', nActiveFit, sum(bootstrapDiagnostics.nActive>nActiveFit));
 for k=1:7
+    if k==5 && isnan(displayP(5)), continue, end
     if atLower(k)>0
         fprintf('   %s at its lower bound (%g) in %d of %d refits\n',bootstrapDiagnostics.parameterNames{k},LB(k),atLower(k),M);
     end
