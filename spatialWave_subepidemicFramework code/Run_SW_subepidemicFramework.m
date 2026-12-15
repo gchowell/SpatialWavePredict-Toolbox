@@ -220,12 +220,10 @@ for outbreak1=outbreakx
     % to the number of candidates; spatialWaveRollingForecast.m compares it.
     topmodelsRequested=topmodelsx;
 
-    data1=dataprov(outbreak1,:)'; % Cumulative curve
-
-    if strcmp('CUMULATIVE',upper(datafilename1(1:10)))==1
-
-        data1=[data1(1);diff(data1)]; % Incidence curve
-
+    % Use the same validated input flag as the filename builder and getData.
+    data1=dataprov(outbreak1,:)';
+    if cumulative1==1
+        data1=[data1(1);diff(data1)]; % Convert cumulative counts to incidence.
     end
 
     clear dataprov
@@ -309,8 +307,8 @@ for outbreak1=outbreakx
 
     if length(data1)<8
         % Distinguish an insufficient configured window from a short series.
-        [lower,upper]=spatialWaveSearchSpace(data1,flag1,method1,fitSettings);
-        k=get_nparams(method1,dist1,1,flag1,1,onset_fixed,upper>lower);
+        [lowerBound,upperBound]=spatialWaveSearchSpace(data1,flag1,method1,fitSettings);
+        k=get_nparams(method1,dist1,1,flag1,1,onset_fixed,upperBound>lowerBound);
         if calibrationperiod1-1<=k+1
             error('SpatialWave:TooManyParameters', ...
                 'The calibration period must contain at least %d observations for this model.',k+3);
