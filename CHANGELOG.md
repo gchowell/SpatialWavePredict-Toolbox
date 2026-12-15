@@ -1,17 +1,17 @@
 # Changelog
 
-One version number covers the MATLAB toolbox and the Python port. It is recorded in [`CITATION.cff`](CITATION.cff), `python/pyproject.toml` and `spatialwavepredict.__version__`, and each version has a Git tag of the same name with a leading `v` (for example `v2.1.0`).
+One version number covers the MATLAB toolbox and the Python port. It is recorded in [`CITATION.cff`](CITATION.cff), `python/pyproject.toml` and `spatialwavepredict.__version__`, and each version has a Git tag of the same name with a leading `v` (for example `v2.2.0`).
 
 The **fit revision** (`spatialWaveFitRevision.m`, `spatialWaveFitRevision()` in the Python port) changes whenever a revision changes what a fit computes. Every change of fit revision gets a new version, so a version identifies the numbers it produces. The README section [Changes for existing users](README.md#changes-for-existing-users) describes each revision in full.
 
-## Unreleased
+## 2.2.0 — 2026-12-15 (fit revision SW-15)
 
-Fitted values are unchanged. The version stays 2.1.0 and the fit revision stays SW-15.
+This release adds decline diagnostics to MATLAB and Python. The fit revision remains `SW-15`. Existing SW-15 rank files can be used to generate updated reports.
 
 ### Decline diagnostics
 
 - Both ports check the contributions of the accepted components before classifying the precision of the decline exponent. Reports now include the conditional carrying-capacity ratio, the matched exponent when applicable and a check against the search bounds.
-- The forecast identifiability CSV appends nine columns. Existing SW-15 fits can be reported again without refitting. Model scores, simulator parameters and forecast calculations are unchanged.
+- The forecast identifiability CSV appends nine columns. Model scores, simulator parameters and forecast calculations are unchanged.
 
 ### Other changes
 
@@ -24,6 +24,7 @@ Fitted values are unchanged. The version stays 2.1.0 and the fit revision stays 
 
 ### Documentation
 
+- Both ports write up to 10 significant digits in `identifiability-*.csv`. The general Python CSV writer uses up to 15. This clarification leaves the exported values unchanged.
 - The MATLAB quick start describes the three benchmark CSVs, the 15 tests in four suites and the eight checks run by name. The method table gives the rule for `method1 = 2`. The output table lists `MCSES-topRanked-*.csv` and `SCIs-topRanked-*.csv`.
 - The Python README gives the updated test counts (412 outside the slow group, 467 in all), names all eleven columns of a trajectory CSV and explains the new error for `method1 = 2`.
 

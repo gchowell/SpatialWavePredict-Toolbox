@@ -9,8 +9,9 @@ the port saves the variables that the fit-plot, ranking, forecast, rolling
 and Rt functions read, under the same names (``RMSES``, ``PS``, ``Phatss``,
 ``curves``, ``data1``, ``P0``, ``AICc_best``, ``fitResult``, ``fitRunId``,
 ``bootstrapDiagnostics`` ...).
-CSV tables have the column names of MATLAB's ``writetable`` output and numbers
-with 15 significant digits.
+The general CSV writer uses the column names of MATLAB's ``writetable``
+output and up to 15 significant digits. The separate identifiability
+writer in ``identifiability.py`` uses up to 10 significant digits.
 """
 
 from __future__ import annotations

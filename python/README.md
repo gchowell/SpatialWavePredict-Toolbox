@@ -162,6 +162,8 @@ Run the seeded coverage example in `docs/validation/bootstrap_smoothing.py` from
 
 ## Decline diagnostics
 
+Version 2.2.0 retains fit revision `SW-15`.
+
 The fit, plot and forecast functions now check how many components produced incidence during calibration. With a single contributing wave in a multicomponent model, the practical report labels `q` as `uninformed`. With two, inspect the carrying-capacity ratio `rho` and the matching exponent of the other family. With three or more, `assess` leaves the choice open. See [interpretation and CSV columns](../README.md#what-the-calibration-window-tells-you-about-decline).
 
 To refresh an existing SW-15 report without a new fit, set `rank_file` to the saved rank MAT file and run
@@ -181,7 +183,11 @@ The standalone helper `sw.spatialWaveStructuralDiagnostics(s.fitResult, s.bootst
 
 ## Outputs
 
-The files have the names and columns the main README lists (`ABC-original-*.mat`, `FinalFit-original-*.mat`, `modifiedLogisticPatch-original-*-rank-k.mat`, `ranked(k)-*.csv`, `Ensemble(k)-*.csv`, `quantile-*`, `doublingTimes-*`, `AICc-topRanked-*` for likelihood fits or `penalized_pearson_chi2-topRanked-*` for method 2, `parameters-topRanked-*`, `performance-*`, `identifiability-*`, `Rt-*`, `rolling-forecast-*`, `rolling-log-*`). CSV numbers have 15 significant digits. The MAT files are in MATLAB's version 5 format and hold the variables the plotting, forecast and Rt functions read (`RMSES`, `PS`, `Phatss`, `curves`, `data1`, `P0`, `fitResult`, `fitRunId`, `fitSettings`, `bootstrapDiagnostics`, ...), not the whole workspace MATLAB saves. A fit made in one language has not been tested with the plotting functions of the other.
+The files have the names and columns the main README lists (`ABC-original-*.mat`, `FinalFit-original-*.mat`, `modifiedLogisticPatch-original-*-rank-k.mat`, `ranked(k)-*.csv`, `Ensemble(k)-*.csv`, `quantile-*`, `doublingTimes-*`, `AICc-topRanked-*` for likelihood fits or `penalized_pearson_chi2-topRanked-*` for method 2, `parameters-topRanked-*`, `performance-*`, `identifiability-*`, `Rt-*`, `rolling-forecast-*`, `rolling-log-*`).
+
+The general Python CSV writer uses up to 15 significant digits (`%.15g`). The dedicated identifiability writer uses up to 10 significant digits (`%.10g`) in `identifiability-*.csv`, matching MATLAB. To obtain full precision, recompute the report from the saved MAT file as shown [above](#decline-diagnostics).
+
+The MAT files are in MATLAB's version 5 format and hold the variables the plotting, forecast and Rt functions read (`RMSES`, `PS`, `Phatss`, `curves`, `data1`, `P0`, `fitResult`, `fitRunId`, `fitSettings`, `bootstrapDiagnostics`, ...), not the whole workspace MATLAB saves. A fit made in one language has not been tested with the plotting functions of the other.
 
 For example, the first three forecast days of ranked model 1 after the quick start:
 

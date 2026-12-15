@@ -617,7 +617,7 @@ def spatialWavePrintPII(pii, heading=None, file=None):
 
 
 def _number(x):
-    """Full precision; NaN and Inf as MATLAB reads them back."""
+    """Use up to 10 significant digits and MATLAB-compatible NaN and Inf."""
     x = float(x)
     if math.isnan(x):
         return "NaN"
@@ -663,10 +663,11 @@ def spatialWaveWritePII(filename, pii, ranks=None):
     reports and ``ranks``, one block per ranked model with its rank in the
     first column (``ranked_model``).
 
-    One row per parameter: the columns of the printed table at full
-    precision, the search bounds, whether the parameter is fixed, the
-    verdict, and the parameter it is most strongly correlated with over the
-    refits (``most_correlated_with``, ``rank_correlation``).
+    Each parameter row includes the printed columns, search bounds,
+    fixed status, verdict and the strongest correlation across refits
+    (``most_correlated_with``, ``rank_correlation``). Numeric fields use
+    up to 10 significant digits, matching MATLAB. Structural diagnostics
+    follow the parameter fields when available.
     """
     if isinstance(pii, dict):
         pii = [pii]

@@ -4,11 +4,10 @@ function spatialWaveWritePII(filename, pii, ranks)
 %   (spatialWaveIdentifiability.m); with a cell array of reports and RANKS,
 %   one block per ranked model with its rank in the first column.
 %
-%   One row per parameter: the columns of the printed table at full
-%   precision, the search bounds, whether the parameter is fixed, the
-%   verdict, and the parameter it is most strongly correlated with over the
-%   refits (rank correlation). If available, model-level structural
-%   diagnostics follow the parameter columns, repeated for each row.
+%   Each parameter row includes the printed columns, search bounds,
+%   fixed status, verdict and the strongest rank correlation across
+%   refits. Numeric fields use up to 10 significant digits (%.10g).
+%   Structural diagnostics follow the parameter fields when available.
 %
 %   Revision SW-6 (after subepidemicWritePII.m of the SubEpiPredict toolbox).
 %

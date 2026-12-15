@@ -4,7 +4,7 @@ SpatialWavePredict is a MATLAB toolbox for fitting epidemic curves and generatin
 
 The toolbox ranks fitted models by the corrected Akaike information criterion (AICc) for likelihood fits and by a penalized Pearson statistic for method 2. It generates individual and ensemble forecasts, and scores them against a flat baseline. It also reports practical parameter identifiability and estimates the effective reproduction number from the fitted incidence curve.
 
-**Version 2.1.0** (fit revision `SW-15`). Changes by release are in the [changelog](CHANGELOG.md).
+**Version 2.2.0** (fit revision `SW-15`). Changes by release are in the [changelog](CHANGELOG.md).
 
 [Quick start](#quick-start) · [Use your own data](#use-your-own-data) · [Model and settings](#model-and-settings) · [Evaluate forecasts](#evaluate-forecasts-across-dates) · [Parameter identifiability](#parameter-identifiability) · [Reproduction number](#effective-reproduction-number) · [Output files](#output-files) · [Python version](#python-version) · [Citation](#citation)
 
@@ -206,6 +206,8 @@ The report checks the accepted cumulative component curves before classifying th
 
 Only a conditional $q$ gets a precision verdict. When the report suppresses $q$, its row retains the reason and its estimates and precision fields are NaN. It drops out of the practical parameter counts and trade-offs. The stored simulator inputs, likelihood, AICc parameter count, ranks and forecasts are unchanged.
 
+Both MATLAB and Python write numeric values in `identifiability-*.csv` with up to 10 significant digits (`%.10g`). Use the saved MAT file for full precision.
+
 Each row in the forecast identifiability CSV includes `n_contributing`, `decline_family` (1 exponential, 2 power law), `q_status`, `family_status`, `rho`, `rho_lower`, `rho_upper`, `matched_q` and `match_in_bounds`. The ratio $\rho=K_2/K_1$ is $\exp(-q)$ for the exponential family and $2^{-q}$ for the power law. It describes carrying capacities, even when the second component has only partially developed. The conditional 95% interval transforms the upper and lower bootstrap limits for $q$ in reverse order. It excludes uncertainty in selecting the threshold and family.
 
 For example, $q_{\mathrm{exp}}=0.3$ and $q_{\mathrm{power}}=0.3/\log(2)$ give the same $\rho\approx0.741$. The match holds the threshold and remaining parameters fixed. It does not require both models to appear in the ranking. The helper uses the supplied shared bounds, or an unrestricted mathematical comparison when they are omitted. No preference between the families follows from a narrow interval for $q$.
@@ -285,6 +287,8 @@ Rows 76–78 are the first three forecast days in this example. To check another
 | Parameter uncertainty and effective reproduction number | `identifiability-*.csv`, `Rt-ranked(k)-*.csv` and `Rt-summary-*.csv` |
 
 ### Changes for existing users
+
+**Version 2.2.0.** The [decline diagnostics](#what-the-calibration-window-tells-you-about-decline) add nine fields at the end of the identifiability CSV. Scripts that select columns by position or expect a fixed width should use column names. You can regenerate the reports from existing SW-15 fits without running the optimizer again.
 
 **SW-15.** Generalized growth activates each component when its predecessor reaches the threshold, independently of carrying capacity. A single decline family represents this kernel because it has no capacity or decline parameter. Negative-binomial methods 3–5 condition on the first count in fitting, bootstrap refitting and ranking. AICc counts the applicable free coordinates, the searched onset threshold for asynchronous multi-component fits, and any profiled Gaussian variance or Laplace scale. Fixed bounds remove a coordinate from the penalty. Refit earlier results before comparing scores or regenerating forecasts under SW-15. Run `testSW15` from the MATLAB code folder in MATLAB or GNU Octave. Run `python -m pytest tests/test_sw15.py` from the Python folder.
 
