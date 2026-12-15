@@ -4,7 +4,7 @@ SpatialWavePredict is a MATLAB toolbox for fitting epidemic curves and generatin
 
 The toolbox ranks fitted models by the corrected Akaike information criterion (AICc) for likelihood fits and by a penalized Pearson statistic for method 2. It generates individual and ensemble forecasts, and scores them against a flat baseline. It also reports practical parameter identifiability and estimates the effective reproduction number from the fitted incidence curve.
 
-**Version 2.2.0** (fit revision `SW-15`). Changes by release are in the [changelog](CHANGELOG.md).
+**Version 2.2.1** (fit revision `SW-15`). Changes by release are in the [changelog](CHANGELOG.md).
 
 [Quick start](#quick-start) · [Use your own data](#use-your-own-data) · [Model and settings](#model-and-settings) · [Evaluate forecasts](#evaluate-forecasts-across-dates) · [Parameter identifiability](#parameter-identifiability) · [Reproduction number](#effective-reproduction-number) · [Output files](#output-files) · [Python version](#python-version) · [Citation](#citation)
 
@@ -287,6 +287,8 @@ Rows 76–78 are the first three forecast days in this example. To check another
 | Parameter uncertainty and effective reproduction number | `identifiability-*.csv`, `Rt-ranked(k)-*.csv` and `Rt-summary-*.csv` |
 
 ### Changes for existing users
+
+**Version 2.2.1.** The MATLAB fitting script now uses `cumulative1` to interpret your data. Set it to `1` for cumulative counts or `0` for incidence. If MATLAB stopped with an `upper` error, rerun the interrupted fit with the updated script. Completed SW-15 fits remain compatible.
 
 **Version 2.2.0.** The [decline diagnostics](#what-the-calibration-window-tells-you-about-decline) add nine fields at the end of the identifiability CSV. Scripts that select columns by position or expect a fixed width should use column names. You can regenerate the reports from existing SW-15 fits without running the optimizer again.
 

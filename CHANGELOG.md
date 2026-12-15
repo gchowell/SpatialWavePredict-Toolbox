@@ -1,8 +1,16 @@
 # Changelog
 
-One version number covers the MATLAB toolbox and the Python port. It is recorded in [`CITATION.cff`](CITATION.cff), `python/pyproject.toml` and `spatialwavepredict.__version__`, and each version has a Git tag of the same name with a leading `v` (for example `v2.2.0`).
+One version number covers the MATLAB toolbox and the Python port. It is recorded in [`CITATION.cff`](CITATION.cff), `python/pyproject.toml` and `spatialwavepredict.__version__`. The [2.2.1 release](https://github.com/gchowell/SpatialWavePredict-Toolbox/releases/tag/2.2.1) uses the tag `2.2.1`. Earlier tags use a leading `v` (for example `v2.2.0`).
 
 The **fit revision** (`spatialWaveFitRevision.m`, `spatialWaveFitRevision()` in the Python port) changes whenever a revision changes what a fit computes. Every change of fit revision gets a new version, so a version identifies the numbers it produces. The README section [Changes for existing users](README.md#changes-for-existing-users) describes each revision in full.
+
+## 2.2.1 — 2026-12-15 (fit revision SW-15)
+
+The MATLAB runner now uses the validated `cumulative1` setting to convert cumulative counts to incidence and to pass incidence data through unchanged. It also uses `lowerBound` and `upperBound` for the search bounds. These changes resolve the `upper` error that could stop a run before fitting began. Completed SW-15 fits remain compatible. Python calculations are unchanged.
+
+The [original 2.2.1 archive](https://github.com/gchowell/SpatialWavePredict-Toolbox/releases/tag/2.2.1) contains the corrected MATLAB runner but still reports 2.2.0 in its version metadata. A subsequent update on `main` aligns the metadata with the release.
+
+[Compare v2.2.0 with 2.2.1](https://github.com/gchowell/SpatialWavePredict-Toolbox/compare/v2.2.0...2.2.1)
 
 ## 2.2.0 — 2026-12-15 (fit revision SW-15)
 

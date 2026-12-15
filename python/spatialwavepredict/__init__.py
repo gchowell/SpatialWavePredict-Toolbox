@@ -152,7 +152,7 @@ from .utils import (
 )
 from .weekday import spatialWaveWeekdayCurve, spatialWaveWeekdayFactors
 
-__version__ = "2.2.0"
+__version__ = "2.2.1"
 
 import types as _types
 

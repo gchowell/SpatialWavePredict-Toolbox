@@ -162,7 +162,7 @@ Run the seeded coverage example in `docs/validation/bootstrap_smoothing.py` from
 
 ## Decline diagnostics
 
-Version 2.2.0 retains fit revision `SW-15`.
+Version 2.2.1 retains the decline diagnostics introduced in 2.2.0 and fit revision `SW-15`. The preprocessing fix applies to the MATLAB runner. Python calculations are unchanged.
 
 The fit, plot and forecast functions now check how many components produced incidence during calibration. With a single contributing wave in a multicomponent model, the practical report labels `q` as `uninformed`. With two, inspect the carrying-capacity ratio `rho` and the matching exponent of the other family. With three or more, `assess` leaves the choice open. See [interpretation and CSV columns](../README.md#what-the-calibration-window-tells-you-about-decline).
 
