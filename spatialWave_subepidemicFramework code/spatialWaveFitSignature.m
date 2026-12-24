@@ -14,7 +14,9 @@ function [same,differences] = spatialWaveFitSignature(saved)
 %   useParallel (where the same computations run), baselineWindow (a setting
 %   of the forecast scores) and the settings of the identifiability report
 %   (PIIscale, notIdentifiedRatio, weaklyIdentifiedPII, tradeoffCorrelation)
-%   and of the intervals for model error (modelError...). A setting added
+%   and of the intervals for model error (modelError...). Plotting the
+%   threshold sensitivity is independent of the saved estimates. Compare
+%   refinement tolerances and limits only when refinement is on. A setting added
 %   after revision SW-2 (weekdayAdjustment, rBoundsByKernel) is taken as
 %   switched off in a fit saved before it existed, so such a fit stays usable
 %   while the setting is off and is out of date once it is switched on.
@@ -26,10 +28,12 @@ function [same,differences] = spatialWaveFitSignature(saved)
 %   saved fit of a date can be used again.
 
 notCompared = {'useParallel','baselineWindow','PIIscale','notIdentifiedRatio','weaklyIdentifiedPII','tradeoffCorrelation', ...
-    'modelErrorIntervals','modelErrorWindow','modelErrorMinErrors','modelErrorMaxScale'};
+    'modelErrorIntervals','modelErrorWindow','modelErrorMinErrors','modelErrorMaxScale', ...
+    'plotThresholdSensitivity'};
 % Settings added after revision SW-2 that change the fit, with the value that
 % reproduces a fit made before they existed.
-addedLater = struct('weekdayAdjustment',false,'rBoundsByKernel',false);
+addedLater = struct('weekdayAdjustment',false,'rBoundsByKernel',false, ...
+    'adaptiveThreshold',false,'checkPatchLimit',false);
 differences = {};
 if ~(isstruct(saved) && isfield(saved,'fitRevision') && isfield(saved,'fitSettings') && isstruct(saved.fitSettings))
     same = false;
@@ -40,6 +44,9 @@ if ~isequal(saved.fitRevision,spatialWaveFitRevision())
     differences{end+1} = sprintf('fit revision %s, now %s',localText(saved.fitRevision),spatialWaveFitRevision());
 end
 current = spatialWaveFitSettings();
+if ~current.adaptiveThreshold
+    notCompared = [notCompared {'refineMaxMinima','refineMaxRounds','refineAICcTol','refineOnsetTol'}];
+end
 names = fieldnames(current);
 for k = 1:numel(names)
     name = names{k};
@@ -56,6 +63,9 @@ for k = 1:numel(names)
         recorded = true;
     else
         recorded = false;
+        if strncmp(name,'refine',6)
+            differences{end+1} = sprintf('the saved fit is missing setting %s',name); %#ok<AGROW>
+        end
     end
     if recorded
         if ~isequal(savedValue,current.(name))

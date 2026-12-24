@@ -18,5 +18,7 @@ function revision = spatialWaveFitRevision()
 %   Fits with flag1 = 2 change; fits with any other flag1 do not.
 % SW-14 repeats the fitted preprocessing in each bootstrap replicate.
 % SW-15 fixes GGM activation, conditional NB fitting and AICc parameter counts.
-revision = 'SW-15';
+% SW-16 adds optional local threshold refinement and a replay of the component cap.
+% SW-17 locates activations independently of the observation grid.
+revision = 'SW-17';
 end

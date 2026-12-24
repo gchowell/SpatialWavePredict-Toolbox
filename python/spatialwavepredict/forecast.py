@@ -47,11 +47,25 @@ from .weekday import spatialWaveWeekdayCurve, spatialWaveWeekdayFactors
 DOUBLING_NAMES = ["i_th doubling", "db mean", "db 95%CI LB", "db 95% CI UB", "prob. i_th doubling"]
 MEDIAN_COLUMNS = ["predictive_median", "model_median", "point_forecast", "point_score_uses_model_median"]
 FORECAST_NAMES = ["data", "median", "LB", "UB"] + MEDIAN_COLUMNS
+ACTIVATION_NAMES = ["realization", "simulationOK", "componentIndex", "activationTime", "immediateAtUnlock"]
 
 
 # <============================================================================>
 # <================================ Small helpers =============================>
 # <============================================================================>
+
+
+def _first_activation(activation, patch_cap, unlock, end):
+    """First new component in this draw. Ordinary starts at the cutoff are in the fit."""
+    times = np.asarray(activation.time, dtype=float).ravel()
+    immediate = bool(activation.immediateAtUnlock)
+    # An additional component released at unlock was unavailable in calibration.
+    released = immediate & (np.arange(times.size) >= patch_cap) & (times == unlock)
+    new = np.flatnonzero(((times > unlock) | released) & (times <= end))
+    if not new.size:
+        return np.nan, np.nan, float(immediate)
+    j = new[0]  # the simulator activates components in sequence
+    return j + 1, times[j], float(immediate)
 
 
 def spatialWaveSkippedRefits(label, rank1, nSkipped, nRefits, firstMessage=None):
@@ -601,6 +615,10 @@ def plotForecast_SW_subepidemicFramework(
         nSkippedRefits = 0
         firstSkipMessage = ""
         nImmediateAtUnlock = 0
+        # Keep the original draw numbers even if a simulation is skipped.
+        first_activations = np.full((M, 5), np.nan)
+        first_activations[:, 0] = np.arange(1, M + 1)
+        first_activations[:, 1] = 0
 
         timevect = data1[:, 0]
         timevect2 = np.arange(0, int(t_window[-1]) + forecastingperiod, dtype=float)
@@ -626,6 +644,10 @@ def plotForecast_SW_subepidemicFramework(
                     firstSkipMessage = simulationError.message
                 continue
             nImmediateAtUnlock += int(activation.immediateAtUnlock)
+            first_activations[realization, 1] = 1
+            first_activations[realization, 2:] = _first_activation(
+                activation, patchCap, waveExtension["unlockTime"], timevect2[-1]
+            )
             if weekdayCurve is not None:  # the curve on the scale of the data
                 totinc = totinc * weekdayCurve
                 patchIncidence = patchIncidence * weekdayCurve[:, None]
@@ -660,6 +682,8 @@ def plotForecast_SW_subepidemicFramework(
         quantilesc, quantilesf, _ = computeQuantiles(data1, curvesforecasts2, forecastingperiod)
         writetable(names.csv("quantile-ranked(%s)" % num2str(rank1), forecastingperiod),
                    *_quantile_table(datevecfirst1, timelags, DT, quantilesc, quantilesf))  # fmt: skip
+        writetable(names.csv("firstActivation-ranked(%s)" % num2str(rank1), forecastingperiod),
+                   first_activations, ACTIVATION_NAMES)
 
         # <=============================================================================================>
         # <================================== Doubling times ==========================================>

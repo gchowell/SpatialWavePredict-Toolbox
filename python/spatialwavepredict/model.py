@@ -17,9 +17,9 @@ threshold ``C_thr``.
 
 How the simulation is computed here
 -----------------------------------
-MATLAB integrates all sub-epidemics together with ``ode15s``, stops at the
-first upward crossing of the threshold by the last active sub-epidemic (an ODE
-event), switches the next one on and restarts. The equations of the
+MATLAB computes the next crossing from the growth law, integrates the
+active sub-epidemics together with ``ode15s`` up to that time, switches
+the next one on and restarts. The equations of the
 sub-epidemics are not coupled: sub-epidemic ``j+1`` only needs to know WHEN
 sub-epidemic ``j`` reached the threshold. The port therefore integrates one
 sub-epidemic at a time with LSODA (``scipy.integrate.odeint``), finds the
@@ -524,6 +524,10 @@ def _simulate_core(t, I0, capFit, extraPatches, unlockTime, onset_fixed, onset_t
                         cross = tauPrev  # already met when the predecessor started
                         count = c0Prev
                         atEvent = False
+                    elif flag1 != 0 and onset_thr >= Ks[j - 1]:
+                        # From below, a bounded curve approaches its capacity
+                        # only asymptotically. Ignore numerical overshoot.
+                        cross = None
                     else:
                         hit = np.flatnonzero(prev >= onset_thr)
                         if hit.size == 0:
@@ -536,6 +540,11 @@ def _simulate_core(t, I0, capFit, extraPatches, unlockTime, onset_fixed, onset_t
                                 tA = tauPrev
                                 cA = c0Prev
                             cross = _crossing_time(fPrev, tA, cA, t[k], onset_thr, rtol, atol)
+                            # A grid-aligned event can round down by a few ULPs.
+                            # Starting LSODA again on that tiny first interval can
+                            # fail. Snap only to the current observation boundary.
+                            if 0 < t[k] - cross <= 16 * math.ulp(float(t[k])):
+                                cross = float(t[k])
                             count = onset_thr
                         atEvent = True
                     if cross is not None:

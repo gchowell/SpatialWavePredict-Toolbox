@@ -232,14 +232,14 @@ def spatialWaveObjective(z, context):
         ``value`` is the objective (:func:`getSpatialWaveObjective`).
         ``detail`` is a Struct: ``success``, ``message``, ``nActive``
         (sub-epidemics active by the end of the grid), ``activation``,
-        ``curve`` (fitted incidence).
+        ``curve`` (fitted incidence), ``componentCurves`` (cumulative by component).
 
     A parameter vector is invalid (``detail.success`` False, ``value`` 1e10)
     when the simulation fails, the curve is identically zero, or the
     objective is not a finite real number.
     """
     value = 1e10
-    detail = Struct(success=False, message="", nActive=0, activation=None, curve=None)
+    detail = Struct(success=False, message="", nActive=0, activation=None, curve=None, componentCurves=None)
     try:
         try:
             zz = np.asarray(z, dtype=float).ravel()
@@ -248,11 +248,12 @@ def spatialWaveObjective(z, context):
         if not (zz.size == 7 and np.all(np.isfinite(zz))):
             detail.message = "Parameter vector must hold 7 finite real values [r p a K q alpha d]."
             return value, detail
-        _, _, yfit, _, activation = simulateSpatialWave(
+        _, components, yfit, _, activation = simulateSpatialWave(
             context["timevect"], context["I0"], context["npatches"], context["onset_fixed"], context["onset_thr"],
             context["flag1"], context["typedecline1"], float(zz[0]), float(zz[1]), float(zz[2]), float(zz[3]),
             float(zz[4]), context["odeOptions"],
         )  # fmt: skip
+        detail.componentCurves = components
         detail.activation = activation
         detail.nActive = activation.nActive
         weekdayFactor = context.get("weekdayFactor")

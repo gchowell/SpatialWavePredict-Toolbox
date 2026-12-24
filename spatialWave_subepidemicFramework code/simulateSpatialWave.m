@@ -58,7 +58,8 @@ function [t,x,totinc,patchIncidence,activation]=simulateSpatialWave(timevect,I0,
 %   ACTIVATION. Sub-epidemics are activated in order, between integration
 %   segments. Each segment is integrated with a fixed set of active
 %   sub-epidemics and stops at the first upward crossing of the threshold by
-%   the last active one (an ode15s event); the next one is then activated and
+%   the last active one. SW-17 computes the crossing time from its growth
+%   equation before integrating the segment. The next one is activated and
 %   a new segment starts from the event state. States are continuous: nothing
 %   is added or removed at an activation. If the threshold is already met at
 %   the start of a segment, the activation happens there. A sub-epidemic is
@@ -113,7 +114,7 @@ if ~(isstruct(odeOptions) && isscalar(odeOptions))
 end
 if ~isempty(odeget(odeOptions,'Events',[]))
     error('SpatialWave:ReservedEventsOption', ...
-        'The simulator sets Events itself for the activation of sub-epidemics.');
+        'Custom Events are unsupported because the simulator schedules all activation times.');
 end
 
 % ---- extension of the wave beyond the fitted sub-epidemics ---------------
@@ -178,7 +179,23 @@ while true
     justUnlocked=wasLocked && ~locked;
     wasLocked=locked;
     nBefore=sum(active);
-    activateAtBoundary(cap);
+    % Schedule each possible onset from its predecessor's initial state.
+    % This is independent of the reporting grid. A state rounded up to its
+    % asymptotic capacity must never be mistaken for a finite crossing.
+    crossing=Inf;
+    lastActive=find(active,1,'last');
+    while wavePossible && lastActive<cap
+        delay=spatialWaveActivationDelay(IC(lastActive),onset_thr, ...
+            r,p,a,Ks(lastActive),flag1);
+        crossing=activationTimes(lastActive)+delay;
+        if crossing>currentTime
+            break
+        end
+        % Already met at the seed, or held back until forecast unlock.
+        activatePatch(lastActive+1);
+        lastActive=lastActive+1;
+        crossing=Inf;
+    end
     if justUnlocked && sum(active)>nBefore
         immediateAtUnlock=true;
     end
@@ -197,54 +214,53 @@ while true
     if locked && unlockTime<tEnd
         segmentEnd=unlockTime;
     end
+    segmentActive=active;
+    rhs=@(tt,xx)modifiedLogisticGrowthPatch(tt,xx,r,p,a,Ks,flag1,segmentActive);
+    hasEvent=isfinite(crossing) && crossing<=segmentEnd+16*eps(segmentEnd);
+    if hasEvent
+        % Snap only roundoff at an observation or an unlock boundary.
+        crossing=min(crossing,segmentEnd);
+        j=find(t>currentTime & t<=segmentEnd & abs(t-crossing)<=16*eps(t),1);
+        if ~isempty(j), crossing=t(j); end
+        segmentEnd=crossing;
+    end
     inner=t(t>currentTime & t<segmentEnd);
     tspan=[currentTime;inner;segmentEnd];
     if numel(tspan)==2
-        % With two points ode15s returns every solver step; a third point
-        % makes it return the requested times only.
+        % With two points ode15s otherwise returns every solver step.
         tspan=[currentTime;(currentTime+segmentEnd)/2;segmentEnd];
     end
-
-    segmentActive=active; % fixed for the whole segment
-    lastActive=find(segmentActive,1,'last');
-    rhs=@(tt,xx)modifiedLogisticGrowthPatch(tt,xx,r,p,a,Ks,flag1,segmentActive);
-    watching=wavePossible && lastActive<cap;
-
-    hasEvent=false;
-    try
-        if watching
-            eventFcn=@(tt,xx)spatialWaveActivationEvent(tt,xx,onset_thr,lastActive);
-            [tt,xx,te,xe]=ode15s(rhs,tspan,currentState,odeset(odeOptions,'Events',eventFcn));
-            hasEvent=~isempty(te);
-        else
-            [tt,xx]=ode15s(rhs,tspan,currentState,odeOptions);
+    segmentOptions=odeOptions;
+    if exist('OCTAVE_VERSION','builtin') && isempty(odeget(odeOptions,'InitialStep',[]))
+        % On a sparse grid Octave can choose an initial step too large
+        % for fast growth. Bound only the first internal solver step.
+        if tspan(2)-tspan(1)>1
+            segmentOptions=odeset(odeOptions,'InitialStep',1e-6);
         end
+    end
+    try
+        [tt,xx]=ode15s(rhs,tspan,currentState,segmentOptions);
     catch solverError
-        % A solver that gives up with an error (not a warning) is reported
-        % like one that stops early, so a fit can penalize the parameter
-        % vector and go on. Errors of the toolbox itself are passed on.
         if strncmp(solverError.identifier,'SpatialWave:',12)
             rethrow(solverError);
         end
         error('SpatialWave:IncompleteIntegration','ode15s failed: %s',solverError.message);
     end
 
-    if hasEvent
-        % Cut at the EARLIEST recorded event and restart from its state;
-        % rows the solver returned beyond it are discarded.
-        [stopTime,firstEvent]=min(te(:));
-        stopState=xe(firstEvent,:).';
-    else
-        stopTime=tt(end);
-        stopState=xx(end,:).';
-        if stopTime~=segmentEnd
-            error('SpatialWave:IncompleteIntegration', ...
-                'ode15s stopped at t = %g, before the requested time %g.',stopTime,segmentEnd);
-        end
+    stopTime=tt(end);
+    stopState=xx(end,:).';
+    if stopTime~=segmentEnd
+        error('SpatialWave:IncompleteIntegration', ...
+            'ode15s stopped at t = %g, before the requested time %g.',stopTime,segmentEnd);
     end
     if ~(isfinite(stopTime) && stopTime>=currentTime && stopTime<=segmentEnd) || ...
             ~isreal(stopState) || any(~isfinite(stopState(:)))
         error('SpatialWave:InvalidSegment','Invalid end point of an integration segment.');
+    end
+
+    if hasEvent
+        % The crossing fixes this state exactly, including at the cutoff.
+        stopState(lastActive)=onset_thr;
     end
 
     % Requested times strictly inside the segment come from the solver
@@ -265,8 +281,7 @@ while true
     currentState=stopState;
 
     if hasEvent
-        % The event is the crossing by lastActive. Activate its successor
-        % even if roundoff left the event state a hair below the threshold.
+        % The crossing and its state were fixed at the segment endpoint.
         activatePatch(lastActive+1);
     end
 end
@@ -291,21 +306,6 @@ legacyTimes=activationTimes; legacyTimes(isnan(legacyTimes))=0;
 legacyCounts=activationCounts; legacyCounts(isnan(legacyCounts))=0;
 timeinvasions=legacyTimes;
 Cinvasions=legacyCounts;
-
-    function activateAtBoundary(capNow)
-        % Thresholds already met at the start of a segment (onset_thr <= 1
-        % activates the whole wave at once, as before).
-        if ~wavePossible
-            return
-        end
-        while true
-            last=find(active,1,'last');
-            if last>=capNow || currentState(last)<onset_thr
-                break
-            end
-            activatePatch(last+1);
-        end
-    end
 
     function activatePatch(index)
         active(index)=true;

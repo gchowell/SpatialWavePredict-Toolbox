@@ -41,6 +41,15 @@ U = struct();
 %
 % Fit every threshold from the common start set only:
 % U.continuationStart = false;
+%
+% Optional local refinement after the full grid search:
+% U.adaptiveThreshold = true;
+% U.refineMaxMinima = 3;
+% U.refineMaxRounds = 10;
+% U.refineAICcTol = 0.01;
+% U.refineOnsetTol = 0.1;
+% U.plotThresholdSensitivity = true;
+% U.checkPatchLimit = true;
 
 % ---- behaviour ----------------------------------------------------------------
 % Fit Poisson and negative-binomial likelihoods to the moving average of span

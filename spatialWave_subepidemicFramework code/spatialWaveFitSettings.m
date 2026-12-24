@@ -69,6 +69,19 @@ function S = spatialWaveFitSettings()
 %                       of cases wide, and waves whose sub-epidemics start
 %                       early were not among the candidates. 0: the regular
 %                       grid alone, as before.
+%     adaptiveThreshold false: keep the original grid. When enabled, refine
+%                       local minima within each asynchronous wave family.
+%     refineMaxMinima   3: maximum minima for each configured cap and family.
+%     refineMaxRounds   10: maximum midpoint rounds per minimum.
+%     refineAICcTol     0.01: ranking score improvement allowed for early
+%                       stopping (penalized Pearson score for method 2).
+%     refineOnsetTol    0.1: maximum shift in the last activation time in
+%                       observation intervals, with unchanged activation
+%                       count and patch limit status.
+%     checkPatchLimit   true: diagnose whether one more component could
+%                       start during calibration at the same parameters.
+%     plotThresholdSensitivity false: save a sensitivity PNG when enabled
+%                       and a nonempty adaptive profile is available.
 %
 %   BOOTSTRAP (fittingModifiedLogisticFunctionPatchMultiple.m)
 %     bootstrapStarts   1: Latin-hypercube start points of each bootstrap
@@ -145,6 +158,8 @@ S = struct( ...
     'continuationStart',true, ...
     'firstThresholdStartFactor',3, ...
     'thresholdLowPoints',6, ...
+    'adaptiveThreshold',false,'plotThresholdSensitivity',false,'checkPatchLimit',true, ...
+    'refineMaxMinima',3,'refineMaxRounds',10,'refineAICcTol',0.01,'refineOnsetTol',0.1, ...
     'bootstrapStarts',1, ...
     'rngSeed',1, ...
     'baselineWindow',[], ...
@@ -175,7 +190,8 @@ if exist('options_fit_settings_sw','file')==2
 end
 
 % ---- validation -------------------------------------------------------------
-flags = {'logScaleR','logScaleK','logScaleAlpha','countLikelihoodOnRawData','useParallel','polish','continuationStart','rBoundsByKernel'};
+flags = {'logScaleR','logScaleK','logScaleAlpha','countLikelihoodOnRawData','useParallel','polish','continuationStart','rBoundsByKernel', ...
+    'adaptiveThreshold','plotThresholdSensitivity','checkPatchLimit'};
 for k = 1:numel(flags)
     v = S.(flags{k});
     if ~((islogical(v) || isnumeric(v)) && isscalar(v) && (v==0 || v==1))
@@ -199,14 +215,23 @@ if ~(isnumeric(v) && isreal(v) && numel(v)==2 && all(isfinite(v(:))) && v(1)>0 &
     error('SpatialWave:FitSettings','Setting rRateBounds must be [lower upper] with 0 < lower <= upper.');
 end
 S.rRateBounds = double(v(:).');
-counts = {'fitMaxAttempts','bootstrapStarts','thresholdLowPoints'};
-minimum = [1 0 0];
+for name = {'refineAICcTol','refineOnsetTol'}
+    v = S.(name{1});
+    if ~(isnumeric(v) && isreal(v) && isscalar(v) && isfinite(v) && v>=0)
+        error('SpatialWave:FitSettings','Setting %s must be a finite nonnegative number.',name{1});
+    end
+    S.(name{1}) = double(v);
+end
+counts = {'fitMaxAttempts','bootstrapStarts','thresholdLowPoints','refineMaxMinima','refineMaxRounds'};
+minimum = [1 0 0 1 1];
 for k = 1:numel(counts)
     v = S.(counts{k});
     if ~(isnumeric(v) && isreal(v) && isscalar(v) && isfinite(v) && v==fix(v) && v>=minimum(k))
         error('SpatialWave:FitSettings','Setting %s must be an integer of at least %d.',counts{k},minimum(k));
     end
 end
+S.refineMaxMinima = double(S.refineMaxMinima);
+S.refineMaxRounds = double(S.refineMaxRounds);
 bounds = {'rLB','rUB','pLB','pUB','aLB','aUB','KLB','KUB','qLB','qUB'};
 for k = 1:numel(bounds)
     v = S.(bounds{k});

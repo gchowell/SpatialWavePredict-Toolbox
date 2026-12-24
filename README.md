@@ -4,9 +4,9 @@ SpatialWavePredict is a MATLAB toolbox for fitting epidemic curves and generatin
 
 The toolbox ranks fitted models by the corrected Akaike information criterion (AICc) for likelihood fits and by a penalized Pearson statistic for method 2. It generates individual and ensemble forecasts, and scores them against a flat baseline. It also reports practical parameter identifiability and estimates the effective reproduction number from the fitted incidence curve.
 
-**Version 2.2.1** (fit revision `SW-15`). Changes by release are in the [changelog](CHANGELOG.md).
+**Version 2.3.1** (fit revision `SW-17`). Changes by release are in the [changelog](CHANGELOG.md).
 
-[Quick start](#quick-start) · [Use your own data](#use-your-own-data) · [Model and settings](#model-and-settings) · [Evaluate forecasts](#evaluate-forecasts-across-dates) · [Parameter identifiability](#parameter-identifiability) · [Reproduction number](#effective-reproduction-number) · [Output files](#output-files) · [Python version](#python-version) · [Citation](#citation)
+[Quick start](#quick-start) · [Use your own data](#use-your-own-data) · [Model and settings](#model-and-settings) · [Adaptive thresholds](docs/adaptive-threshold.md) · [Evaluate forecasts](#evaluate-forecasts-across-dates) · [Parameter identifiability](#parameter-identifiability) · [Reproduction number](#effective-reproduction-number) · [Output files](#output-files) · [Python version](#python-version) · [Citation](#citation)
 
 ## Quick start
 
@@ -46,10 +46,15 @@ spatialWaveSelfCheck();
 spatialWaveEnsembleCheck();   % ensemble weights, weighted quantiles and scores
 ```
 
-`runtests('tests')` runs the four suite files in `tests/` (15 tests), which include the two checks above. Eight further checks are plain functions in the code directory. `runtests` does not collect them, so run each by name. A check that returns without an error has passed.
+`runtests('tests')` runs the four suite files in `tests/` (15 tests), which include the two checks above. Thirteen further checks are plain functions in the code directory. `runtests` does not collect them, so run each by name. A check that returns without an error has passed.
 
 ```matlab
 testStructuralDiagnostics   % decline support, matched families, saved fit reports and CSV
+testSpatialWaveActivationAccuracy   % growth laws and 13 fixed U.S. fits on different grids
+testSpatialWaveAdaptiveThreshold     % local refinement, partial activation and saved results
+testSpatialWavePatchDiagnostic       % extra component at or before the calibration cutoff
+testSpatialWaveThresholdSensitivity  % threshold plots and PNG export
+testSpatialWaveFirstActivation       % first new activation during forecasting
 testSW15                    % generalized-growth activation, first-count conditioning, AICc counts
 testForecastRevisions       % held-out observations, target dates, doubling times, bootstrap refits
 testAICcLabels              % ranking score, its columns and labels for each method
@@ -162,6 +167,12 @@ With the shipped settings, Poisson and negative-binomial objectives use raw coun
 For `method1 = 2`, use `penalized_pearson_chi2-topRanked-*.csv`. The score is `twice_adjusted_pearson_chi2` plus the same penalty. Compare it only among Pearson candidates fitted to the same observations. The `relative_score_support` column is exp[−(score−minimum score)/2]. Ensemble codes 0 and 1 normalize this support and record the rule as `exponential_pearson_score`. The numeric codes and legacy MAT fields such as `AICc` retain their earlier meanings for existing scripts. New fit records identify the score in `ranking_criterion` and `ranking_score`. A zero in `pearson_denominators_valid` flags a curve with nonpositive fitted values on the scoring scale. Its Pearson score and any weights based on it are unreliable.
 
 <a id="evaluating-forecasts-over-many-dates"></a>
+
+### Adaptive onset thresholds
+
+The original grid remains the default. To refine local minima for asynchronously triggered waves, set `U.adaptiveThreshold = true` in `options_fit_settings_sw.m` before fitting. Set `U.plotThresholdSensitivity = true` to export the figure. Only a better score replaces a grid fit, and the search keeps a copy of the original ranking. Models with fewer active components than the configured limit remain eligible.
+
+The default `U.checkPatchLimit = true` checks whether another component would have started before the calibration cutoff. A warning suggests comparing a larger component limit. See the [guide and reproducible U.S. example](docs/adaptive-threshold.md) for both languages, including how to interpret the activation times and the conditional bootstrap.
 
 ## Evaluate forecasts across dates
 
@@ -278,6 +289,8 @@ Rows 76–78 are the first three forecast days in this example. To check another
 | To find… | Open in `output/` |
 | --- | --- |
 | Final ranking and matching fit files for plotting | `FinalFit-original-*.mat` and `modifiedLogisticPatch-original-*-rank-*.mat`. The `ABC-original-*.mat` file contains the earlier candidate search. |
+| Threshold search and sensitivity | The ABC file stores `coarseRMSES`, `coarsePS`, `RMSES` and `PS`. A nonempty adaptive search writes `*-refinementProfile.csv`, `*-refinementSummary.csv` and optionally `*-thresholdSensitivity.png`. |
+| First new activation in each forecast draw | `firstActivation-ranked(k)-*.csv` for each rank. The calibration check is in the ranked MAT file under `fitResult.patchDiagnostic`. |
 | Ranking score, parameters and calibration performance | `AICc-topRanked-*.csv` or `penalized_pearson_chi2-topRanked-*.csv`, `parameters-topRanked-*.csv`, `performance-calibration-*.csv` |
 | Monte Carlo standard errors and interval widths of the parameters | `MCSES-topRanked-*.csv` (standard deviation of the bootstrap estimates divided by the square root of their number) and `SCIs-topRanked-*.csv` (log10 of the ratio of the upper to the lower 95% bound). `plotFit_SW_subepidemicFramework` writes both with `parameters-topRanked-*.csv`, one row per ranked model. |
 | Dated forecasts and 95% prediction intervals | `ranked(k)-*.csv` and `Ensemble(k)-*.csv` for the chosen rank or ensemble size. These include calibration and forecast rows. Scored and prospective forecasts use the same target keys. Daily and weekly observations use year, month and day. Annual observations use year. |
@@ -288,7 +301,11 @@ Rows 76–78 are the first three forecast days in this example. To check another
 
 ### Changes for existing users
 
-**Version 2.2.1.** The MATLAB fitting script now uses `cumulative1` to interpret your data. Set it to `1` for cumulative counts or `0` for incidence. If MATLAB stopped with an `upper` error, rerun the interrupted fit with the updated script. Completed SW-15 fits remain compatible.
+**Version 2.3.1 (SW-17).** Refit older results. MATLAB and Octave now calculate each threshold crossing from the growth equation independently of the output spacing. Python keeps its existing solver. Both versions guard against spurious activation when a component approaches its carrying capacity from below. They share the updated fit revision and [activation-time checks](docs/adaptive-threshold.md#interpretation-and-validation).
+
+**Version 2.3.0 (SW-16).** Refit to compare grid and adaptive searches. Use separate output directories because both searches use the same filenames. Rolling forecasts check the fit revision, the search method and the active refinement settings before reusing a fit. The new [threshold diagnostics](docs/adaptive-threshold.md) also report whether the component limit delays activation.
+
+**Version 2.2.1.** The MATLAB fitting script now uses `cumulative1` to interpret your data. Set it to `1` for cumulative counts or `0` for incidence. If MATLAB stopped with an `upper` error, rerun the interrupted fit with the updated script. Completed SW-15 fits remained compatible within that revision.
 
 **Version 2.2.0.** The [decline diagnostics](#what-the-calibration-window-tells-you-about-decline) add nine fields at the end of the identifiability CSV. Scripts that select columns by position or expect a fixed width should use column names. You can regenerate the reports from existing SW-15 fits without running the optimizer again.
 
@@ -296,7 +313,7 @@ Rows 76–78 are the first three forecast days in this example. To check another
 
 **SW-14.** Rerun the fit before regenerating forecasts, identifiability reports or reproduction-number intervals from previously smoothed fits. Each bootstrap replicate now goes through the original smoothing before parameter refitting. Forecasts of reported counts still include observation noise. Bootstrap intervals are conditional on the selected onset threshold, decline family and any fitted weekday factors. For models capped at one component, the decline parameter `q` is marked `not applicable` and excluded from estimated-parameter counts and trade-offs.
 
-**Reference figures.** The figures in `docs/images/` and the [Python figures](python/docs/images) were made again with revision SW-15 (2026-12-10). The four ranked models and their AICc are unchanged since SW-12. Bootstrap intervals and forecast scores differ from the figures of 2026-12-05, which predate the bootstrap of SW-14.
+**Reference figures.** Except for the [SW-17 threshold example](docs/adaptive-threshold.md), the figures in `docs/images/` and the [Python figures](python/docs/images) were made again with revision SW-15 (2026-12-10). The four ranked models and their AICc are unchanged since SW-12. Bootstrap intervals and forecast scores differ from the figures of 2026-12-05, which predate the bootstrap of SW-14.
 
 The Singapore SARS presets fit the 56 daily observations from February 25 through April 21, 2003. After fitting that origin, run `plotForecast_SW_subepidemicFramework(1,'04-21-2003',4,1)`. The next four observed counts are 2, 1, 1 and 1. A fit issued on May 5 uses all 70 observations and has no later observations available for scoring. Calibration and verification snapshots must agree with the calendar specified by the first row, frequency and last observation. Within a partially observed horizon, later target data and their scores stay missing. Doubling times use the first crossing of successive multiples of the starting cumulative count, with linear interpolation between observations. Run `testForecastRevisions` from the MATLAB code directory for the focused regression checks.
 
@@ -326,7 +343,8 @@ make_readme_figures(52, '05-11-2020', 30, 1, fullfile('output','figures'));
 | --- | --- |
 | Input file missing or unexpected options | Run `pwd`, `which options -all` and `which options_forecast -all`. Check filename spelling, cumulative prefix, column index and four-digit year. |
 | `SpatialWave:FinalFitResultsRequired`, rank mismatch or missing $R_t$ fit | Run the fit for the same area, origin and settings. Keep its final ranking with the rank files produced in that run. |
-| `SpatialWave:PatchLimitBinding` | Extra components start as soon as the forecast permits them in many bootstrap curves. Compare with a fit allowing a larger `npatches_fixed`. |
+| `SpatialWave:PatchLimitBinding` | The calibration check detected an earlier crossing, or extra components started at the forecast cutoff in bootstrap curves. Compare with a fit allowing a larger `npatches_fixed`. |
+| `SpatialWave:PatchDiagnosticFailed` | Inspect `fitResult.patchDiagnostic.message`. The accepted fit is retained and the effect of the limit is unknown. |
 | `SpatialWave:SameCurveModels` | Two candidates produce the same calibration curve. Their forecasts can diverge when a previously unreached threshold is crossed. |
 | `SpatialWave:BootstrapAtBound` or `SpatialWave:NotIdentified` | Inspect search bounds, interval widths, boundary-hit fractions and parameter trade-offs before interpreting an estimate. |
 | A logistic or Richards fit differs from one made before revision SW-11 | The default interval for `r` changed for these two models. Set `U.rBoundsByKernel = false` to reproduce the earlier fit. |

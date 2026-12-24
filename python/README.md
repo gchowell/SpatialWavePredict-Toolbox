@@ -4,9 +4,11 @@
 
 A Python port of the SpatialWavePredict MATLAB toolbox: fit an incidence series as a wave of overlapping sub-epidemics, rank the fitted models by AICc, forecast with the top-ranked models and their ensembles, score the forecasts against a flat baseline, and report parameter identifiability and the effective reproduction number.
 
-Functions keep their MATLAB names and argument order, and the output files keep their MATLAB names and layouts, so the [main README](../README.md) describes this port as well. This page covers what is specific to Python.
+The public workflow follows the MATLAB names, argument order and output conventions, so the [main README](../README.md) describes this port as well. This page covers what is specific to Python.
 
 [Quick start](#quick-start) · [MATLAB to Python](#matlab-to-python) · [Options and settings](#options-and-settings) · [Differences from MATLAB](#differences-from-matlab) · [Tests and validation](#tests-and-validation)
+
+**Version 2.3.1 (SW-17)** includes [adaptive onset thresholds and component-limit checks](../docs/adaptive-threshold.md). MATLAB and Octave now calculate activation times from the growth equations. Python keeps its existing solver and shares the updated fit revision. Refit older results before comparing them. The original grid remains the default.
 
 ## Installation
 
@@ -141,6 +143,26 @@ Every MATLAB function of the code directory is available under its MATLAB name (
 
 `fit_settings` takes the settings of `options_fit_settings_sw.m` as a dict (bounds, log scales, optimizer options, start points, random seed, parallel use, weekday adjustment, interval adjustment, identifiability limits; `help(sw.spatialWaveFitSettings)` lists them). Unknown names are an error. Without `fit_settings` the port applies `sw.options_fit_settings_sw()`, which is the MATLAB file except for `useParallel`.
 
+### Adaptive thresholds
+
+For the quick-start example, turn on refinement and figure export before running the fit. Keep these results in their own directory. Supply the same `output_dir` to the plotting and forecast functions.
+
+```python
+import spatialwavepredict as sw
+
+settings = dict(sw.options_fit_settings_sw(), adaptiveThreshold=True, plotThresholdSensitivity=True)
+run = sw.Run_SW_subepidemicFramework(
+    52, "05-11-2020", fit_settings=settings, output_dir="output_adaptive", plot=False
+)[0]
+print(run.search.refinementSummaryColumns)
+print(run.search.refinementSummary)
+print(run.finalRanking.fits[0].patchDiagnostic)
+```
+
+The default `checkPatchLimit=True` also runs with the original grid. Refit SW-15 results for comparisons. See the [threshold guide](../docs/adaptive-threshold.md) for a smaller example and how to read the warnings.
+
+### Other settings
+
 **Bounds of `r`.** For the logistic model (`flag1` 3), `r` is searched in `rRateBounds`, by default `(1e-3, 10)` per time step; the Richards model (4) takes the lower end only. The other models keep their bounds: count-scaled for the models with `p` estimated (0, 1, 2), and 1e-4 to 1e3 for Gompertz (5). `fit_settings={'rRateBounds': (1e-4, 20)}` changes the interval and `fit_settings={'rBoundsByKernel': False}` restores the count-scaled bounds for the logistic and Richards models, as before revision SW-11. The main README explains why.
 
 **Parallel runs.** `fit_settings={'useParallel': True}` runs the local solves of each multi-start, and the bootstrap refits, on a pool of worker processes. The quick start gave the same ranking, parameters and bootstrap refits as the serial run. It is off by default (the MATLAB file switches it on) because on Windows and macOS a script that starts worker processes must protect its entry point:
@@ -162,7 +184,7 @@ Run the seeded coverage example in `docs/validation/bootstrap_smoothing.py` from
 
 ## Decline diagnostics
 
-Version 2.2.1 retains the decline diagnostics introduced in 2.2.0 and fit revision `SW-15`. The preprocessing fix applies to the MATLAB runner. Python calculations are unchanged.
+SW-17 retains the decline diagnostics introduced in version 2.2.0. The threshold profile also records the number of components that contributed growth during calibration.
 
 The fit, plot and forecast functions now check how many components produced incidence during calibration. With a single contributing wave in a multicomponent model, the practical report labels `q` as `uninformed`. With two, inspect the carrying-capacity ratio `rho` and the matching exponent of the other family. With three or more, `assess` leaves the choice open. See [interpretation and CSV columns](../README.md#what-the-calibration-window-tells-you-about-decline).
 
@@ -184,6 +206,8 @@ The standalone helper `sw.spatialWaveStructuralDiagnostics(s.fitResult, s.bootst
 ## Outputs
 
 The files have the names and columns the main README lists (`ABC-original-*.mat`, `FinalFit-original-*.mat`, `modifiedLogisticPatch-original-*-rank-k.mat`, `ranked(k)-*.csv`, `Ensemble(k)-*.csv`, `quantile-*`, `doublingTimes-*`, `AICc-topRanked-*` for likelihood fits or `penalized_pearson_chi2-topRanked-*` for method 2, `parameters-topRanked-*`, `performance-*`, `identifiability-*`, `Rt-*`, `rolling-forecast-*`, `rolling-log-*`).
+
+A nonempty adaptive search writes `*-refinementProfile.csv` and `*-refinementSummary.csv` with 17 significant digits and optionally `*-thresholdSensitivity.png`. Forecasts write `firstActivation-ranked(k)-*.csv` for each rank.
 
 The general Python CSV writer uses up to 15 significant digits (`%.15g`). The dedicated identifiability writer uses up to 10 significant digits (`%.10g`) in `identifiability-*.csv`, matching MATLAB. To obtain full precision, recompute the report from the saved MAT file as shown [above](#decline-diagnostics).
 
@@ -207,7 +231,7 @@ The drivers also return their results. `Run_SW_subepidemicFramework` returns a l
 
 - **Random numbers.** The seeded stream is a Mersenne Twister as in MATLAB, but NumPy turns it into start points, normal, Poisson and negative binomial variates differently. A seeded Python run repeats itself, not the MATLAB run with the same seed: bootstrap intervals and forecast scores differ between the languages as they do between two seeds.
 - **Optimizer.** MATLAB runs `fmincon` from each start point of a `MultiStart`; the port runs SciPy's SLSQP in the same unit coordinates, on the same scaled objective, with the same finite-difference step, from start points drawn the same way, and the same Nelder-Mead polish when the gradient at the solution is large. The surface of a wave model has several local minima, and the two programs can end in different ones. In the quick start the port found the four models of the MATLAB figure and one better minimum (see below).
-- **ODE solver.** MATLAB integrates all sub-epidemics together with `ode15s` and restarts at each threshold crossing. The sub-epidemics are coupled only through the time of that crossing, so the port integrates them one at a time with LSODA (`scipy.integrate.odeint`) at the same tolerances (1e-8 relative, 1e-10 absolute) and locates each crossing to that tolerance. Trajectories agree with an event-driven solve of the coupled system to about 5e-7 relative (`tests/test_model.py`).
+- **ODE solver.** MATLAB calculates each crossing time from the active component’s growth law, integrates all components to that time with `ode15s` and restarts at the crossing. The sub-epidemics are coupled only through the time of that crossing, so the port integrates them one at a time with LSODA (`scipy.integrate.odeint`) at the same tolerances (1e-8 relative, 1e-10 absolute) and locates each crossing to that tolerance. Trajectories agree with an event-driven solve of the coupled system to about 5e-7 relative (`tests/test_model.py`).
 - **Parallel use** is off by default, as explained above.
 - **Search results.** `fittingModifiedLogisticFunctionPatchABC` returns a seventh output, `search`, with what the MATLAB function leaves in its saved workspace (fit diagnostics of every candidate, relative likelihoods, bounds, the fitted series).
 - **`plot_SW_subepidemic`.** The MATLAB function has no case for the models 0 (generalized growth) and 5 (Gompertz) and prints a note when a value is missing. The port draws all six models and raises `SpatialWave:PlotInput` for a missing value.
@@ -222,11 +246,12 @@ One rule is the same in both languages and worth knowing: `method1 = 2` (Pearson
 ```bash
 cd python
 python -m pytest tests/test_structural_diagnostics.py
-python -m pytest -m "not slow"     # 412 tests
-python -m pytest                   # 467 tests
+python -m pytest tests/test_activation_accuracy.py tests/test_adaptive_threshold.py tests/test_patch_diagnostic.py tests/test_threshold_plot.py
+python -m pytest -m "not slow"
+python -m pytest
 ```
 
-The tests include ports of the MATLAB test folder: `spatialWaveSelfCheck` (45 checks, with the reference values the MATLAB file states), `spatialWaveEnsembleCheck` (38 checks), `test_candidate_count_isolation`, `test_selected_decline_family_wiring` and `spatialWaveFitDiagnostic`. The others were written for the port. They check each function against an independent calculation (closed-form growth curves, the negative binomial of `scipy.stats`, hand-computed AICc, WIS, weighted quantiles and rolling summaries, the moments of every error structure), the simulator against a line-by-line port of `simulateSpatialWave.m` that integrates the coupled system with events, the error identifiers, and whole runs with small settings: fit, final ranking and its guards, plots, forecasts with every weight code, ensembles, Rt, every estimation method and growth model, simultaneous onsets, the weekday adjustment, weekly and yearly data, several areas, repeatability with a seed, parallel against serial, and the rolling forecast with reuse of saved fits and interval adjustment.
+The tests include ports of the MATLAB test folder: `spatialWaveSelfCheck` (45 checks, with the reference values the MATLAB file states), `spatialWaveEnsembleCheck` (38 checks), `test_candidate_count_isolation`, `test_selected_decline_family_wiring` and `spatialWaveFitDiagnostic`. The others were written for the port. They check each function against an independent calculation (closed-form growth curves, the negative binomial of `scipy.stats`, hand-computed AICc, WIS, weighted quantiles and rolling summaries, the moments of every error structure), the simulator against a reference solver that integrates the coupled system with events, the error identifiers, and whole runs with small settings: fit, final ranking and its guards, plots, forecasts with every weight code, ensembles, Rt, every estimation method and growth model, simultaneous onsets, the weekday adjustment, weekly and yearly data, several areas, repeatability with a seed, parallel against serial, and the rolling forecast with reuse of saved fits and interval adjustment.
 
 ### Agreement with the MATLAB toolbox
 

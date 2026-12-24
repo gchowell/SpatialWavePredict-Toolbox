@@ -4,6 +4,24 @@ One version number covers the MATLAB toolbox and the Python port. It is recorded
 
 The **fit revision** (`spatialWaveFitRevision.m`, `spatialWaveFitRevision()` in the Python port) changes whenever a revision changes what a fit computes. Every change of fit revision gets a new version, so a version identifies the numbers it produces. The README section [Changes for existing users](README.md#changes-for-existing-users) describes each revision in full.
 
+## 2.3.1 — 2026-12-24 (fit revision SW-17)
+
+- The MATLAB and Octave simulator now calculates the time to each reachable threshold directly from the growth equation. It integrates the active components to that time and returns the original observation grid. Forecasts still respect the calibration limit until the cutoff.
+- Both implementations prevent numerical overshoot from starting a new component when the predecessor approaches its carrying capacity from below and the threshold equals or exceeds that capacity.
+- The free-rate test accepts the original grid solution when no probe improves it. It checks the successful probes, the best score in the bracket and retention of the grid fit on ties. The fixed-rate example still requires improvement.
+- Both languages test all 13 fitted parameter vectors from the [U.S. example](docs/adaptive-threshold.md) against independent reference scores and activation times. Python retains its existing solver.
+- Refit saved results under SW-17 before comparing scores or forecasts. The version and fit revision apply to both languages.
+
+## 2.3.0 — 2026-12-24 (fit revision SW-16)
+
+- MATLAB and Python now support optional adaptive refinement after the original onset threshold grid. Each local minimum keeps one ranking position. A wave with fewer active components than the configured limit remains eligible.
+- The calibration diagnostic replays a fitted wave with one extra component and reports when the limit delayed an onset. This check is on by default. It does not change the fitted cap, the scoring rule or the forecast extension.
+- Both simulators handle activation times that round to an observation time. Forecasts record the first new activation for each bootstrap draw in a separate CSV for each rank.
+- Adaptive searches record the original ranks and parameters, a profile and a summary. An optional three-panel figure shows the score, activation timing and component count. Method 2 uses the penalized Pearson statistic.
+- Refit with SW-16 when comparing searches. The original grid remains the default. Rolling forecasts distinguish adaptive and original fits. The bootstrap remains conditional on the selected threshold and family.
+
+See [Adaptive onset thresholds](docs/adaptive-threshold.md) for settings, outputs and validation.
+
 ## 2.2.1 — 2026-12-15 (fit revision SW-15)
 
 The MATLAB runner now uses the validated `cumulative1` setting to convert cumulative counts to incidence and to pass incidence data through unchanged. It also uses `lowerBound` and `upperBound` for the search bounds. These changes resolve the `upper` error that could stop a run before fitting began. Completed SW-15 fits remain compatible. Python calculations are unchanged.

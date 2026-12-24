@@ -74,6 +74,16 @@ def normalize_fit(f):
                  "searchAICc", "searchRelativeLikelihood", "relativeLikelihood"):  # fmt: skip
         if name in f:
             f[name] = _num(f[name])
+    if "patchDiagnostic" in f:
+        diagnostic = Struct(f.patchDiagnostic)
+        for name in ("nextOnset", "delay"):
+            diagnostic[name] = _num(diagnostic[name])
+        for name in ("applicable", "capBinding"):
+            value = _num(diagnostic[name])
+            diagnostic[name] = bool(value) if math.isfinite(value) else value
+        for name in ("status", "message"):
+            diagnostic[name] = _text(diagnostic[name])
+        f.patchDiagnostic = diagnostic
     if "rank" in f:
         v = _num(f["rank"])
         f["rank"] = int(v) if math.isfinite(v) else v

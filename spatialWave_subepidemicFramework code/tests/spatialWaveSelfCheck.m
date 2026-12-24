@@ -6,21 +6,14 @@ function report=spatialWaveSelfCheck()
 %   figures are involved; one small model is fitted (check 13). It takes
 %   some seconds.
 %
-%   Checks 2 and 3 are the ones revision SW-1 could not run in MATLAB: they
-%   ask that an activation is located precisely on the UNIT time grid the
-%   toolbox fits on. Octave's ode15s locates events between output times
-%   only, so the tolerance is loose there; in MATLAB it is 1e-6.
+%   SW-17 checks activation times and states at the same tolerances
+%   in MATLAB and Octave, independent of the requested output times.
 %
 %   runtests('tests') runs this function through test_spatialWaveSelfCheck.m.
 
 isOctave=exist('OCTAVE_VERSION','builtin')~=0;
-if isOctave
-    eventTol=1e-2;   % time units, unit grid
-    stateTol=5e-3;   % relative, unit grid against fine grid
-else
-    eventTol=1e-6;
-    stateTol=1e-6;
-end
+eventTol=1e-6;
+stateTol=1e-6;
 report={};
 
 % 1. one logistic sub-epidemic against its closed form
@@ -56,7 +49,10 @@ check(all(x(:,4)==1),'a sub-epidemic that has not started keeps its seed');
 extension=struct('extraPatches',10,'unlockTime',60);
 [~,xFit]=simulateSpatialWave((0:60)',5,2,0,200,1,1,0.3,0.9,1,1000,0.1);
 [~,xForecast,~,~,actForecast]=simulateSpatialWave((0:150)',5,2,0,200,1,1,0.3,0.9,1,1000,0.1,[],extension);
-check(max(max(abs(xForecast(1:61,1:2)-xFit)))/max(xFit(:))<max(1e-9,stateTol*1e-3), ...
+% The two integrations have different numbers of dormant states.
+fitTol=1e-9;
+if isOctave, fitTol=5e-6; end
+check(max(max(abs(xForecast(1:61,1:2)-xFit)))/max(xFit(:))<fitTol, ...
     'forecast equals fit over the calibration period');
 check(size(xForecast,2)==12 && all(all(xForecast(1:61,3:end)==1)),'extra sub-epidemics dormant until the unlock time');
 check(actForecast.immediateAtUnlock && actForecast.time(3)==60,'a binding limit is reported at the unlock time');

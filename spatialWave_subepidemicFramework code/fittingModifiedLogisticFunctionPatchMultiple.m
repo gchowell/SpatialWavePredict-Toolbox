@@ -192,6 +192,21 @@ fitResult=makeSpatialWaveAcceptedFit(P,P0_search,bestfit,x(:,1:nActiveFit),data1
     fval,1,rankedOutput,rank1,searchAICc,searchRelativeLikelihood,patchCap,UB>LB);
 AICc_best=fitResult.AICc;
 numparams=fitResult.numParameters;
+if fitSettings.checkPatchLimit
+    diagnostic=spatialWavePatchDiagnostic(timevect,I0,patchCap,onset_fixed,onset_thr, ...
+        flag1,typedecline1,P,odeOptions);
+    fitResult.patchDiagnostic=diagnostic;
+    if strcmp(diagnostic.status,'failed')
+        warning('SpatialWave:PatchDiagnosticFailed', ...
+            'Could not check the component limit for search rank %d. %s',rank1,diagnostic.message);
+    elseif diagnostic.capBinding
+        warning('SpatialWave:PatchLimitBinding', ...
+            ['Search rank %d reached its limit of %d components. At the fitted parameters, component %d ' ...
+            'would start at t=%.8g, %.6g time units before the calibration cutoff (t=%.8g). ' ...
+            'Check sensitivity to a larger component limit.'], ...
+            rank1,patchCap,patchCap+1,diagnostic.nextOnset,diagnostic.delay,timevect(end));
+    end
+end
 
 % normal distribution of the error structure
 if method1==0 & dist1==0

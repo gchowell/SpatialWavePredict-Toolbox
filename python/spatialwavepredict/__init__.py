@@ -152,7 +152,10 @@ from .utils import (
 )
 from .weekday import spatialWaveWeekdayCurve, spatialWaveWeekdayFactors
 
-__version__ = "2.2.1"
+from .patch_diagnostic import spatialWavePatchDiagnostic
+from .threshold_plot import plotSpatialWaveThresholdSensitivity
+
+__version__ = "2.3.1"
 
 import types as _types
 

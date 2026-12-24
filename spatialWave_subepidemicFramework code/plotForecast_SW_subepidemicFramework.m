@@ -324,6 +324,8 @@ for run_id=-1
         nSkippedRefits=0;
         firstSkipMessage='';
         nImmediateAtUnlock=0;
+        % Retain the original realization number for skipped simulations.
+        firstActivations=[(1:M)' zeros(M,1) nan(M,3)];
 
         d_hat=1;
 
@@ -408,6 +410,8 @@ for run_id=-1
                 continue
             end
             nImmediateAtUnlock=nImmediateAtUnlock+double(activation.immediateAtUnlock);
+            firstActivations(realization,2:5)=[1 spatialWaveFirstActivation( ...
+                activation,patchCap,waveExtension.unlockTime,timevect2(end))];
 
             if ~isempty(weekdayCurve) % revision SW-5: the curve on the scale of the data
                 totinc=totinc(:).*weekdayCurve;
@@ -469,7 +473,13 @@ for run_id=-1
         combinedQuantilesTable = array2table([combinedQuantiles targetKeys], 'VariableNames', [quantNamesRanked keyNames]);
         
         % Saving the results 
-         writetable(combinedQuantilesTable,strcat('./output/quantile-ranked(', num2str(rank1),')-',spatialWaveOutputTag(),'onsetfixed-',num2str(onset_fixed),'-typedecline-',num2str(sum(typedecline2)),'-flag1-',num2str(flag1(1)),'-method-',num2str(method1),'-dist-',num2str(dist1),'-horizon-',num2str(forecastingperiod),'-',cadtemporal,'-',caddisease,'-',datatype,'-',cadregion,'-area-',num2str(outbreakx),'-',caddate1,'.csv'))
+        rankedSuffix=strcat('-ranked(',num2str(rank1),')-',spatialWaveOutputTag(), ...
+            'onsetfixed-',num2str(onset_fixed),'-typedecline-',num2str(sum(typedecline2)), ...
+            '-flag1-',num2str(flag1(1)),'-method-',num2str(method1),'-dist-',num2str(dist1), ...
+            '-horizon-',num2str(forecastingperiod),'-',cadtemporal,'-',caddisease,'-',datatype, ...
+            '-',cadregion,'-area-',num2str(outbreakx),'-',caddate1,'.csv');
+        writetable(combinedQuantilesTable,['./output/quantile' rankedSuffix])
+        spatialWaveWriteFirstActivation(['./output/firstActivation' rankedSuffix],firstActivations);
 
         % compute doubling times
 

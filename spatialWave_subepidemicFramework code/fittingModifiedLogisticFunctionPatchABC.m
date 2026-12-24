@@ -3,7 +3,7 @@
 % <============================================================================>
 
 function [RMSES,PS,npatches,onset_thr,typedecline1,P]=fittingModifiedLogisticFunctionPatchABC( ...
-    datafilename1,data1,DT,epidemic_period,M,flagX,typedecline2,numstartpoints)
+    datafilename1,data1,DT,epidemic_period,M,flagX,typedecline2,numstartpoints,showPlot)
 %FITTINGMODIFIEDLOGISTICFUNCTIONPATCHABC Search over the candidate spatial wave models.
 %   Fits every candidate (number of sub-epidemics, onset threshold, decline
 %   family) and ranks the fits by AICc or the penalized Pearson score (method 2).
@@ -11,6 +11,10 @@ function [RMSES,PS,npatches,onset_thr,typedecline1,P]=fittingModifiedLogisticFun
 %   RMSES  one row per fitted candidate, best first:
 %          [active sub-epidemics, C_thr, decline family, ranking score]
 %   PS     the fitted parameters of each row, [r p a K q alpha d]
+%   Set optional showPlot=false for a headless search. The saved ABC file
+%   keeps the original grid ranking and its parameters as coarseRMSES and
+%   coarsePS. When enabled, adaptive refinement after the full screen
+%   replaces at most one row per minimum, retaining the configured cap.
 %
 %   Revision SW-2. Every candidate is fitted by fitSpatialWaveModel.m: only
 %   the free parameters are optimized, each mapped to [0,1] (r, K and alpha on
@@ -35,7 +39,8 @@ global flag1 method1 timevect ydata yfit
 global I0 npatches onset_thr typedecline1
 
 flag1=flagX;
-close all
+if nargin<9, showPlot=true; end
+if showPlot, close all; end
 
 global invasions
 global timeinvasions
@@ -136,7 +141,7 @@ starts_base=spatialWaveStartPoints(unitMap,nStarts,0,z0);
 % <==============================================================================>
 % <================= Onset thresholds and numbers of sub-epidemics ==============>
 % <==============================================================================>
-onset_thrs2=spatialWaveThresholdGrid(data,smoothfactor1,I0,fitSettings.thresholdLowPoints);
+[onset_thrs2,thresholdUpper]=spatialWaveThresholdGrid(data,smoothfactor1,I0,fitSettings.thresholdLowPoints);
 
 if onset_fixed==1
     npatchess = 1:1:npatches_fixed;
@@ -272,6 +277,26 @@ end
 % <=============================================================================================>
 % <======================== Sort the results by AICc (lowest to highest) =======================>
 % <=============================================================================================>
+% Keep the complete original screen for a paired audit. Refinement sees
+% the unsorted rows, so failed trials remain available as bracket edges.
+[coarseRMSES,coarseOrder]=sortrows(RMSES,[4 1]);
+coarsePS=PS(coarseOrder,:);
+refineContext=context;
+refineContext.dist1=dist1;
+refineContext.firstFitted=firstFitted;
+refineContext.upper=thresholdUpper;
+refineContext.z0=z0;
+refineContext.LB=LB;
+refineContext.UB=UB;
+refineContext.isLog=isLog;
+[RMSES,PS,refinementProfile,refinementProfileColumns,refinementSummary,refinementSummaryColumns]= ...
+    spatialWaveRefineThresholds(RMSES,PS,fitDiagnostics,candidateFitInfo,refineContext,fitSettings);
+clear refineContext
+if ~isempty(refinementSummary)
+    fprintf('Adaptive threshold search: %d minima, %d probes, %d replacements.\n', ...
+        size(refinementSummary,1),size(refinementProfile,1)-size(refinementSummary,1), ...
+        sum(refinementSummary(:,6)<refinementSummary(:,5)));
+end
 [RMSES,index1] = sortrows(RMSES,[4 1]);
 PS = PS(index1,:);
 
@@ -318,16 +343,17 @@ end
 % <=============================================================================================>
 % <================================= Plot best model fit =======================================>
 % <=============================================================================================>
-figure(100)
-for j=1:npatches
-    plot(timevect,patchIncidence(:,j)); hold on
-end
 bestfit=totinc;
-
-plot(timevect,totinc,'r'); hold on
-plot(timevect,data,'bo');
-xlabel('Time (days)'); ylabel('Incidence');
-title('best fit'); [npatches onset_thr];
+if showPlot
+    figure(100)
+    for j=1:npatches
+        plot(timevect,patchIncidence(:,j)); hold on
+    end
+    plot(timevect,totinc,'r'); hold on
+    plot(timevect,data,'bo');
+    xlabel('Time (days)'); ylabel('Incidence');
+    title('best fit'); [npatches onset_thr];
+end
 
 % overdispersion estimate if needed
 if (method1==0 && dist1==2)
@@ -344,10 +370,13 @@ end
 % <=============================================================================================>
 % <===================================  Save the results  ======================================>
 % <=============================================================================================>
-save(strcat('./output/ABC-original-npatchesfixed-',num2str(npatches_fixed), ...
+abcMatFile=strcat('./output/ABC-original-npatchesfixed-',num2str(npatches_fixed), ...
     '-onsetfixed-',num2str(onset_fixed),'-typedecline-',num2str(sum(typedecline2)), ...
     '-smoothing-',num2str(smoothfactor1),'-',datafilename1(1:end-4), ...
     '-flag1-',num2str(flag1(1)),'-method-',num2str(method1), ...
-    '-dist-',num2str(dist1),'-calibrationperiod-',num2str(calibrationperiod1),'.mat'),'-mat')
+    '-dist-',num2str(dist1),'-calibrationperiod-',num2str(calibrationperiod1),'.mat');
+save(abcMatFile,'-mat')
+spatialWaveWriteRefinement(abcMatFile,refinementProfile,refinementProfileColumns, ...
+    refinementSummary,refinementSummaryColumns,method1,fitSettings);
 
 end

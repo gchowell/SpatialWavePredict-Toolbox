@@ -55,9 +55,10 @@ function [P,fval,fitInfo] = fitSpatialWaveModel(context,z0,LB,UB,isLog,starts,nu
 %
 %   DIAGNOSTICS in fitInfo (a positive exit flag is not a minimum)
 %     success, message, exitflag, attempts
+%     nContributing         components with growth in an adaptive fit
+%     activationTime        activation time for each component (NaN if dormant)
 %     nActive               sub-epidemics active by the end of the calibration
-%                           grid at P. The screen keeps a candidate only when
-%                           this equals the number of sub-epidemics fitted.
+%                           grid at P. A fitted wave may have dormant components.
 %     startAgreement        fraction of converged local runs whose objective is
 %                           within settings.agreementTol log-likelihood units
 %                           of the best converged run. Near 1: the minimum was
@@ -132,7 +133,7 @@ fs = @(u) natU(u)/nObs;                                                % what fm
 
 P = NaN(1,nz); fval = Inf;
 fitInfo = struct('success',false,'message','','exitflag',NaN,'attempts',0, ...
-    'attemptExitflags',[],'nActive',0, ...
+    'attemptExitflags',[],'nActive',0,'nContributing',NaN,'activationTime',[], ...
     'freeIndex',map.free,'nFree',nFree,'isLog',map.isLog, ...
     'objectiveUnits','log-likelihood units; fmincon minimizes them divided by the number of observations', ...
     'useParallel',false,'nLocalRuns',0,'nConvergedRuns',0,'startAgreement',NaN, ...
@@ -328,6 +329,11 @@ end
 if accepted
     fitInfo.success = true;
     fitInfo.nActive = chosenDetail.nActive;
+    fitInfo.activationTime = chosenDetail.activation.time;
+    if settings.adaptiveThreshold
+        support = spatialWaveStructuralDiagnostics(chosenDetail);
+        fitInfo.nContributing = support.nContributing;
+    end
     fitInfo.message = 'Accepted a converged local minimum with a valid trajectory.';
     if nFree>0
         uP = spatialWaveUnitMap('toU',P,map);

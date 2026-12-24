@@ -24,7 +24,8 @@ function [value,detail] = spatialWaveObjective(z,context)
 %            for both).
 %   detail   struct: success, message, nActive (sub-epidemics active by the
 %            end of the time grid), activation (fifth output of
-%            simulateSpatialWave), curve (the fitted incidence).
+%            simulateSpatialWave), curve (fitted incidence),
+%            componentCurves (cumulative counts by component).
 %
 %   A parameter vector is INVALID (detail.success = false, value = 1e10)
 %   when the simulation fails, the curve is identically zero, or the
@@ -39,7 +40,7 @@ function [value,detail] = spatialWaveObjective(z,context)
 %   See also fitSpatialWaveModel, simulateSpatialWave, getSpatialWaveObjective
 
 value = 1e10;
-detail = struct('success',false,'message','','nActive',0,'activation',[],'curve',[]);
+detail = struct('success',false,'message','','nActive',0,'activation',[],'curve',[],'componentCurves',[]);
 % A search visits parameter vectors whose curve cannot be integrated; they
 % get the penalty below. ode15s would print a warning for each of them, on
 % the client or on a worker, so that warning is switched off for this call.
@@ -50,9 +51,10 @@ try
         warning(odeWarning);
         return
     end
-    [~,~,yfit,~,activation] = simulateSpatialWave(context.timevect,context.I0,context.npatches, ...
+    [~,components,yfit,~,activation] = simulateSpatialWave(context.timevect,context.I0,context.npatches, ...
         context.onset_fixed,context.onset_thr,context.flag1,context.typedecline1, ...
         z(1),z(2),z(3),z(4),z(5),context.odeOptions);
+    detail.componentCurves = components;
     detail.activation = activation;
     detail.nActive = activation.nActive;
     % Revision SW-5: day-of-week factors (spatialWaveWeekdayCurve.m). The

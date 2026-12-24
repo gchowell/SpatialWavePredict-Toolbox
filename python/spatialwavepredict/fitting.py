@@ -35,6 +35,7 @@ from .identifiability import spatialWaveIdentifiability, spatialWavePrintPII, sp
 from .likelihood import getSpatialWaveObjective, spatialWaveObjective
 from .model import simulateSpatialWave, spatialWaveOdeOptions, spatialWavePatchCap
 from .noise import AddPoissonError, getMeanVarianceRatio
+from .patch_diagnostic import spatialWavePatchDiagnostic
 from .search import (
     _map_toU,
     _map_toZ,
@@ -45,7 +46,8 @@ from .search import (
     unique_rows_stable,
 )
 from .settings import resolve_fit_settings, spatialWaveFitSeries
-from .utils import Struct, get_rng, mat2str, num2str
+from .utils import Struct, get_rng, mat2str, movmean, num2str
+from .refinement import refine_screen, write_refinement
 from .weekday import spatialWaveWeekdayCurve, spatialWaveWeekdayFactors
 
 _REALMIN = np.finfo(float).tiny
@@ -468,7 +470,8 @@ def fitSpatialWaveModel(context, z0, LB, UB, isLog, starts=None, numstartpoints=
     P = np.full(nz, np.nan)
     fval = math.inf
     fitInfo = Struct(
-        success=False, message="", exitflag=math.nan, attempts=0, attemptExitflags=[], nActive=0,
+        success=False, message="", exitflag=math.nan, attempts=0, attemptExitflags=[], nActive=0, nContributing=math.nan,
+        activationTime=np.empty(0),
         freeIndex=map_.free, nFree=nFree, isLog=map_.isLog,
         objectiveUnits="log-likelihood units; the optimizer minimizes them divided by the number of observations",
         useParallel=False, nLocalRuns=0, nConvergedRuns=0, startAgreement=math.nan,
@@ -674,6 +677,9 @@ def fitSpatialWaveModel(context, z0, LB, UB, isLog, starts=None, numstartpoints=
     if accepted:
         fitInfo.success = True
         fitInfo.nActive = chosenDetail.nActive
+        fitInfo.activationTime = chosenDetail.activation.time.copy()
+        if settings.adaptiveThreshold:
+            fitInfo.nContributing = spatialWaveStructuralDiagnostics(chosenDetail).nContributing
         fitInfo.message = "Accepted a converged local minimum with a valid trajectory."
         if nFree > 0:
             uP = _map_toU(P, map_)[0]
@@ -739,6 +745,10 @@ def fittingModifiedLogisticFunctionPatchABC(
     ``npatches_fixed`` sub-epidemics that start together. The fit of each
     threshold also starts from the solution of the previous threshold. A
     candidate without a converged, valid fit is left out and reported.
+    With adaptiveThreshold enabled, refine eligible local minima by cap
+    and decline family. The original rankings and paired parameter rows are
+    preserved under search.coarseRMSES and search.coarsePS. Both the summary
+    and trial profile have associated column names on the search object.
 
     Parameters
     ----------
@@ -983,6 +993,17 @@ def fittingModifiedLogisticFunctionPatchABC(
     # <=============================================================================================>
     RMSES = np.array(rankRows, dtype=float)
     PS = np.array(paramRows, dtype=float).reshape(-1, 7)
+    refine_context = context.copy()
+    grid_data = movmean(data, smoothfactor1) if smoothfactor1 > 1 else data
+    refine_context.update(dist1=dist1, firstFitted=firstFitted, upper=float(np.cumsum(grid_data)[-1]),
+                          z0=z0, LB=LB, UB=UB, isLog=isLog)
+    refined = refine_screen(RMSES, PS, fitDiagnostics, candidateFitInfo, refine_context,
+                            fitSettings, fitSpatialWaveModel)
+    if verbose and len(refined.refinementSummary):
+        summary = refined.refinementSummary
+        print("Adaptive threshold search: %d minima, %d probes, %d replacements."
+              % (len(summary), len(refined.refinementProfile)-len(summary),
+                 np.count_nonzero(summary[:, 5] < summary[:, 4])))
     index1 = np.lexsort((RMSES[:, 0], RMSES[:, 3]))  # sortrows(RMSES,[4 1])
     RMSES = RMSES[index1, :]
     PS = PS[index1, :]
@@ -1055,7 +1076,7 @@ def fittingModifiedLogisticFunctionPatchABC(
         dist1=dist1, method1=method1, flag1=flag1, npatches_fixed=npatches_fixed, onset_fixed=onset_fixed,
         smoothfactor1=smoothfactor1, calibrationperiod1=calibrationperiod1, typedecline2=typedecline2,
         fitSeriesInfo=fitSeriesInfo, weekday=weekday, LB=LB, UB=UB, isLog=isLog, P0=P0, patchCap=patchCap,
-        starts_base=starts_base, file=None,
+        starts_base=starts_base, file=None, sensitivityFile=None, fitSettings=fitSettings, **refined,
     )  # fmt: skip
 
     # <=============================================================================================>
@@ -1082,9 +1103,11 @@ def fittingModifiedLogisticFunctionPatchABC(
                 npatches_fixed=npatches_fixed, onset_fixed=onset_fixed, smoothfactor1=smoothfactor1,
                 calibrationperiod1=calibrationperiod1, typedecline2=typedecline2, numstartpoints=numstartpoints,
                 M=M, DT=DT, LB=LB, UB=UB, isLog=isLog, P0=P0, z0=z0, patchCap=patchCap,
-                datafilename1=str(datafilename1), weekday=weekday,
+                datafilename1=str(datafilename1), weekday=weekday, fitSettings=fitSettings, **refined,
             ),
         )  # fmt: skip
+
+        write_refinement(search, fitSettings)
 
     return RMSES, PS, npatches, onset_thr, typedecline1, P, search
 
@@ -1480,6 +1503,22 @@ def fittingModifiedLogisticFunctionPatchMultiple(
     )  # fmt: skip
     AICc_best = fitResult.AICc
     numparams = fitResult.numParameters
+    if fitSettings.checkPatchLimit:
+        diagnostic = spatialWavePatchDiagnostic(
+            timevect, I0, patchCap, onset_fixed, onset_thr, flag1, typedecline1, P, odeOptions
+        )
+        fitResult.patchDiagnostic = diagnostic
+        if diagnostic.status == "failed":
+            spatialWaveWarning("SpatialWave:PatchDiagnosticFailed",
+                               "Could not check the component limit for search rank %d. %s", rank1, diagnostic.message)
+        elif diagnostic.capBinding:
+            spatialWaveWarning(
+                "SpatialWave:PatchLimitBinding",
+                "Search rank %d reached its limit of %d components. At the fitted parameters, component %d "
+                "would start at t=%.8g, %.6g time units before the calibration cutoff (t=%.8g). "
+                "Check sensitivity to a larger component limit.",
+                rank1, patchCap, patchCap + 1, diagnostic.nextOnset, diagnostic.delay, timevect[-1],
+            )
 
     if method1 == 0 and dist1 == 0:  # normal distribution of the error structure
         var1 = np.sum((bestfit - data) ** 2) / (bestfit.size - numparams)

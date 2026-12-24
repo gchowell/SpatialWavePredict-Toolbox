@@ -1,6 +1,8 @@
 function [value,isterminal,direction]=spatialWaveActivationEvent(t,x,onset_thr,lastActive)
 %SPATIALWAVEACTIVATIONEVENT Event: the last active sub-epidemic reaches the threshold.
-%   Used by simulateSpatialWave.m. The integration stops when the cumulative
+%   Retained for callers using ODE event callbacks. SW-17 computes the
+%   elapsed time separately with spatialWaveActivationDelay. An event is
+%   registered when the cumulative
 %   count of sub-epidemic LASTACTIVE rises through ONSET_THR; the simulator
 %   then activates the next one and starts a new segment. Nothing is changed
 %   in this function.

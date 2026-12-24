@@ -38,6 +38,9 @@ _DEFAULTS = dict(
     continuationStart=True,
     firstThresholdStartFactor=3,
     thresholdLowPoints=6,
+    adaptiveThreshold=False, refineMaxMinima=3, refineMaxRounds=10,
+    refineAICcTol=0.01, refineOnsetTol=0.1, plotThresholdSensitivity=False,
+    checkPatchLimit=True,
     bootstrapStarts=1,
     rngSeed=1,
     baselineWindow=None,
@@ -54,7 +57,7 @@ _DEFAULTS = dict(
 
 
 def spatialWaveFitRevision():
-    """Name of the revision of the fitting layer: ``'SW-13'``.
+    """Name of the revision of the fitting layer: ``'SW-17'``.
 
     Port of ``spatialWaveFitRevision.m``. It is saved with every fit
     (variable ``fitRevision``) and changes only when a revision changes what
@@ -65,9 +68,10 @@ def spatialWaveFitRevision():
     fit saved with ``'SW-2'`` holds the earlier AICc and is fitted again by
     the rolling forecast. ``'SW-13'`` (December 2026): the generalized Richards
     model (flag1 = 2) is ``r C^p (1 - (C/K)^a)``; fits with another flag1 do
-    not change.
+    not change. SW-17 updates threshold crossing times in the MATLAB and
+    Octave simulator. The revision is shared to prevent reuse of older fits.
     """
-    return "SW-15"
+    return "SW-17"
 
 
 def options_fit_settings_sw():
@@ -107,6 +111,13 @@ def options_fit_settings_sw_example():
         # ---- search
         U['thresholdLowPoints'] = 0     # the regular grid of onset thresholds alone
         U['continuationStart'] = False
+        U['adaptiveThreshold'] = True
+        U['refineMaxMinima'] = 3
+        U['refineMaxRounds'] = 10
+        U['refineAICcTol'] = 0.01
+        U['refineOnsetTol'] = 0.1
+        U['plotThresholdSensitivity'] = True
+        U['checkPatchLimit'] = True
         # ---- behaviour
         U['countLikelihoodOnRawData'] = False
         U['bootstrapStarts'] = 3
@@ -194,6 +205,16 @@ def spatialWaveFitSettings(overrides=None):
       ``thresholdLowPoints``  6 onset thresholds added at the low end of the
           grid (:func:`spatialWaveThresholdGrid`). 0: the regular grid alone.
 
+    ONSET THRESHOLDS
+      ``adaptiveThreshold`` False: keep the original grid. True: refine up to
+      ``refineMaxMinima`` (3) local minima per configured cap and family, with
+      at most ``refineMaxRounds`` (10) rounds of midpoint probes. Tolerances
+      ``refineAICcTol`` (0.01) and ``refineOnsetTol`` (0.1) apply to the
+      ranking score and last activation time, respectively.
+      ``plotThresholdSensitivity`` False: optionally save the best local profile.
+      ``checkPatchLimit`` True: replay selected fits and profile trials with
+      one extra component to detect an onset delayed by the calibration cap.
+
     BOOTSTRAP
       ``bootstrapStarts``  1 Latin-hypercube start point of each refit,
           besides the ranked fit and one jittered copy of it.
@@ -244,7 +265,7 @@ def spatialWaveFitSettings(overrides=None):
 
     # ---- validation -------------------------------------------------------------
     for name in ("logScaleR", "logScaleK", "logScaleAlpha", "countLikelihoodOnRawData", "useParallel", "polish",
-                 "continuationStart"):  # fmt: skip
+                 "continuationStart", "adaptiveThreshold", "plotThresholdSensitivity", "checkPatchLimit"):  # fmt: skip
         if not _is_flag(S[name]):
             raise SpatialWaveError("SpatialWave:FitSettings", "Setting %s must be true or false." % name)
         S[name] = bool(S[name])
@@ -271,7 +292,13 @@ def spatialWaveFitSettings(overrides=None):
             "SpatialWave:FitSettings", "Setting rRateBounds must be [lower upper] with 0 < lower <= upper."
         )
     S.rRateBounds = (float(rb[0]), float(rb[1]))
-    for name, minimum in (("fitMaxAttempts", 1), ("bootstrapStarts", 0), ("thresholdLowPoints", 0)):
+    for name in ("refineAICcTol", "refineOnsetTol"):
+        v = S[name]
+        if not (_is_number(v) and math.isfinite(v) and v >= 0):
+            raise SpatialWaveError("SpatialWave:FitSettings", "Setting %s must be finite and nonnegative." % name)
+        S[name] = float(v)
+    for name, minimum in (("fitMaxAttempts", 1), ("bootstrapStarts", 0), ("thresholdLowPoints", 0),
+                          ("refineMaxMinima", 1), ("refineMaxRounds", 1)):
         v = S[name]
         if not (_is_number(v) and math.isfinite(v) and v == int(v) and v >= minimum):
             raise SpatialWaveError(
@@ -373,8 +400,7 @@ def spatialWaveFitSettings(overrides=None):
 
 def resolve_fit_settings(fit_settings=None):
     """The settings Struct for a ``fit_settings`` argument (None, dict, function or Struct)."""
-    if isinstance(fit_settings, Struct) and set(_DEFAULTS).issubset(fit_settings.keys()):
-        return fit_settings
+    # A settings Struct is mutable, even after a successful validation.
     return spatialWaveFitSettings(fit_settings)
 
 
@@ -568,12 +594,13 @@ def spatialWaveFitSeries(data, smoothfactor1, method1, settings=None):
 # <============================================================================>
 
 # Settings that do not change what a fit computes are not compared.
-_NOT_COMPARED = ("useParallel", "baselineWindow", "PIIscale", "notIdentifiedRatio", "weaklyIdentifiedPII",
+_NOT_COMPARED = ("plotThresholdSensitivity", "useParallel", "baselineWindow", "PIIscale", "notIdentifiedRatio", "weaklyIdentifiedPII",
                  "tradeoffCorrelation", "modelErrorIntervals", "modelErrorWindow", "modelErrorMinErrors",
                  "modelErrorMaxScale")  # fmt: skip
 # Settings added after revision SW-2 that change the fit, with the value that
 # reproduces a fit made before they existed.
-_ADDED_LATER = {"weekdayAdjustment": False, "rBoundsByKernel": False}
+_ADDED_LATER = {"weekdayAdjustment": False, "rBoundsByKernel": False, "adaptiveThreshold": False,
+                "checkPatchLimit": False}
 
 
 def _same(a, b):
@@ -655,13 +682,15 @@ def spatialWaveFitSignature(saved=None, settings=None):
         differences.append("fit revision %s, now %s" % (_localText(saved["fitRevision"]), spatialWaveFitRevision()))
     current = resolve_fit_settings(settings)
     for name in current:
-        if name in _NOT_COMPARED:
+        if name in _NOT_COMPARED or (not current.adaptiveThreshold and name.startswith("refine")):
             continue
         if name in saved["fitSettings"]:
             savedValue = _plain(saved["fitSettings"][name])
         elif name in _ADDED_LATER:
             savedValue = _ADDED_LATER[name]
         else:
+            if name.startswith("refine"):
+                differences.append("the saved fit is missing setting %s" % name)
             continue
         currentValue = current[name]
         if isinstance(currentValue, (bool, np.bool_)) and _is_number(savedValue):
