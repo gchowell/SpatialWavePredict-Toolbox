@@ -128,19 +128,9 @@ end
 % <==============================================================================>
 % <============ Search space, seed and start points =============================>
 % <==============================================================================>
-% The parameters are shared by all sub-epidemics, so the bounds, the seed and
-% the start points are the same for every candidate. Rows of starts_base are
-% in original units; the Latin hypercube is drawn in unit coordinates, so r,
-% K and alpha are sampled log-uniformly.
-% Keep the joint box wide enough for the largest synchronous candidate.
-% The simulator checks every active capacity against its own initial state.
-initialSeed=I0;
-if onset_fixed==1, initialSeed=I0/npatches_fixed; end
-[LB,UB,isLog,z0]=spatialWaveSearchSpace(data,flag1,method1,fitSettings,initialSeed);
-P0=z0; % earlier name of the seed, kept in the saved workspace
-unitMap=spatialWaveUnitMap('make',struct('z0',z0,'LB',LB,'UB',UB,'isLog',isLog));
+% A single component has a different search dimension from a wave.
+% All multi-component candidates share one design across their thresholds.
 nStarts=max(0,floor(numstartpoints));
-starts_base=spatialWaveStartPoints(unitMap,nStarts,0,z0);
 
 % <==============================================================================>
 % <================= Onset thresholds and numbers of sub-epidemics ==============>
@@ -168,9 +158,36 @@ candidatesTooLarge=zeros(0,3); % [configured sub-epidemics, parameters, data poi
 % <================================================================================================>
 % <==== Evaluate AICc across models with different number of subepidemics and C_thr values ========>
 % <================================================================================================>
+waveStartsReady=false;
 for npatches2 = npatchess
     % Keep the configured search dimension separate from activated counts.
     configuredNpatches = npatches2;
+    if ~waveStartsReady
+        % Seed the joint wave box for the largest synchronous candidate.
+        initialSeed=I0;
+        if onset_fixed==1 && configuredNpatches>1, initialSeed=I0/npatches_fixed; end
+        try
+            [LB,UB,isLog,z0]=spatialWaveSearchSpace(data,flag1,method1,fitSettings,initialSeed,configuredNpatches);
+        catch err
+            if ~(strcmp(err.identifier,'SpatialWave:KBounds') && configuredNpatches==1 && ...
+                    onset_fixed==1 && npatches_fixed>1)
+                rethrow(err);
+            end
+            % A shared K may accommodate I0/n but not the unsplit I0.
+            spatialWaveSearchSpace(data,flag1,method1,fitSettings,I0/npatches_fixed,npatches_fixed);
+            warning('SpatialWave:SingleCapacity', ...
+                'Skipping the single candidate. KUB is too small for the unsplit initial count.');
+            clear err
+            continue
+        end
+        P0=z0; % earlier name of the seed, kept in the saved workspace
+        unitMap=spatialWaveUnitMap('make',struct('z0',z0,'LB',LB,'UB',UB,'isLog',isLog));
+        starts_base=spatialWaveStartPoints(unitMap,nStarts,0,z0);
+        waveStartsReady=(configuredNpatches>1);
+        if configuredNpatches==1
+            singleMap=unitMap; singleStarts=starts_base;
+        end
+    end
 
     % AICc needs more informative data points than parameters plus one
     % (getAICc.m). A candidate that is too large for this series is not
@@ -337,6 +354,13 @@ end
 % The search fitted this row with its configured number of sub-epidemics;
 % RMSES holds the number that became active (see spatialWavePatchCap.m).
 patchCap=spatialWavePatchCap(npatches,onset_thr,onset_fixed,npatches_fixed);
+% Save the winning design even when the final search used the wave box.
+if patchCap==1
+    unitMap=singleMap; starts_base=singleStarts;
+    LB=unitMap.LB; UB=unitMap.UB; isLog=unitMap.isLog;
+    z0=unitMap.z0; P0=z0; initialSeed=I0;
+end
+clear singleMap singleStarts
 [~,x,totinc,patchIncidence]=simulateSpatialWave(timevect,I0,patchCap,onset_fixed, ...
              onset_thr,flag1,typedecline1,r_hat,p_hat,a_hat,K_hat,q_hat);
 if ~isempty(weekdayCurve) % revision SW-5: the curve on the scale of the data

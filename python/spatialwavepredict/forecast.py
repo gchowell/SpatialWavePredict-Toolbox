@@ -41,7 +41,7 @@ from .scores import (
     spatialWaveWeightedQuantile,
 )
 from .settings import getSpatialWaveVerificationDate, resolve_fit_settings, spatialWaveSeed
-from .utils import cadtemporal_of, datevec, num2ordinal, num2str, quantile
+from .utils import _stage_rng, cadtemporal_of, datevec, num2ordinal, num2str, quantile
 from .weekday import spatialWaveWeekdayCurve, spatialWaveWeekdayFactors
 
 DOUBLING_NAMES = ["i_th doubling", "db mean", "db 95%CI LB", "db 95% CI UB", "prob. i_th doubling"]
@@ -653,7 +653,8 @@ def plotForecast_SW_subepidemicFramework(
                 patchIncidence = patchIncidence * weekdayCurve[:, None]
             components.append(patchIncidence)
             curves1.append(totinc)
-            curves2.append(AddPoissonError(np.cumsum(totinc), 20, distNoise, factor1, d_hat))
+            forecast_rng = _stage_rng(fitSettings.rngSeed, "forecast", rankx, realization)
+            curves2.append(AddPoissonError(np.cumsum(totinc), 20, distNoise, factor1, d_hat, forecast_rng))
 
         spatialWaveSkippedRefits("Forecast", rankx, nSkippedRefits, M, firstSkipMessage)
         curvesforecasts1 = np.column_stack(curves1)

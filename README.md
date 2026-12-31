@@ -4,7 +4,7 @@ SpatialWavePredict is a MATLAB toolbox for fitting epidemic curves and generatin
 
 The toolbox ranks fitted models by the corrected Akaike information criterion (AICc) for likelihood fits and by a penalized Pearson statistic for method 2. It generates individual and ensemble forecasts, and scores them against a flat baseline. It also reports practical parameter identifiability and estimates the effective reproduction number from the fitted incidence curve.
 
-**Version 2.3.1+sw18** (fit revision `SW-18`, unreleased). Refit saved models before forecasting. Changes by release are in the [changelog](CHANGELOG.md).
+**Version 2.3.1+sw19** (fit revision `SW-19`, unreleased). Refit saved models before forecasting. Changes by release are in the [changelog](CHANGELOG.md).
 
 [Quick start](#quick-start) · [Use your own data](#use-your-own-data) · [Model and settings](#model-and-settings) · [Adaptive thresholds](docs/adaptive-threshold.md) · [Evaluate forecasts](#evaluate-forecasts-across-dates) · [Parameter identifiability](#parameter-identifiability) · [Reproduction number](#effective-reproduction-number) · [Output files](#output-files) · [Python version](#python-version) · [Citation](#citation)
 
@@ -148,7 +148,7 @@ The components share the growth coefficient $r$ and early-growth exponent $p$. T
 
 **Growth bounds.** For generalized growth, generalized logistic and generalized Richards (flags 0–2), the default lower limit on `r` is 0.0001. The upper limit is the larger of 50 times the largest absolute count among the first two observations and 10 times the peak absolute count (at least one). Logistic and Gompertz use `rRateBounds`, by default `[0.001 10]` per time step. Richards uses the lower rate limit and the count-based upper limit. [Search space][search-space]
 
-For flags 1–5, the lower limit on the first capacity is `IC + 1e-6 × max(1, IC)`. The joint search uses the smallest first-component seed among the candidates, accounting for any weekday adjustment and synchronous splitting. The default upper limit is `min(1e9, 1000 × max(1, sum(abs(y))))`. Every active capacity must exceed its component’s seed. Generalized growth ignores capacity. To use the SW-17 nominal limits, set `U.legacyBounds = true` in the advanced settings. Custom bounds and legacy limits remain subject to feasibility. [Earlier rate comparison][r-bounds-validation]
+For flags 1–5, the lower limit on the first capacity is `IC + 1e-6 × max(1, IC)`. The one-component candidate uses its full initial state. The joint wave search uses the smallest first-component seed among the wave candidates, accounting for any weekday adjustment and synchronous splitting. The default upper limit is `min(1e9, 1000 × max(1, sum(abs(y))))`. Every active capacity must exceed its component’s seed. Generalized growth ignores capacity. To use the SW-17 nominal limits, set `U.legacyBounds = true` in the advanced settings. Custom bounds and legacy limits remain subject to feasibility. [Earlier rate comparison][r-bounds-validation]
 
 **Fitting and observation error.** `method1` selects the objective. `dist1` controls how observation-level variation is simulated. The toolbox resolves permitted combinations before fitting. [Error-structure rules][errors]
 
@@ -302,6 +302,8 @@ Rows 76–78 are the first three forecast days in this example. To check another
 | Parameter uncertainty and effective reproduction number | `identifiability-*.csv`, `Rt-ranked(k)-*.csv` and `Rt-summary-*.csv` |
 
 ### Changes for existing users
+
+**Version 2.3.1+sw19 (SW-19).** Refit saved models. Single-component candidates start at the same growth guesses as SubEpiPredict m10, with the inactive decline parameter fixed at zero. A configured wave still allows decline when only its first component has activated. The search, bootstrap data, refit starts and forecast noise use separate streams for a fixed seed. Each replicate has its own draws. Only free parameters are perturbed. Run `testSpatialWaveReproducibility` from the MATLAB code folder. The SubEpiPredict m10 repository includes cross-toolbox checks for MATLAB, Octave and Python.
 
 **Version 2.3.1+sw18 (SW-18).** Refits use the updated growth bounds. Each active component must start below its carrying capacity, including components activated during a forecast. For each component, a decrease of at most `1e-10 + 1e-8 × running peak` is treated as a numerical fluctuation and corrected to the peak. A larger drop invalidates the trajectory. Zero incidence is preserved. For Poisson, negative binomial and Pearson, a zero observation at zero mean contributes zero and a positive observation at zero mean invalidates the fit. Least squares and absolute deviations use the actual residual.
 

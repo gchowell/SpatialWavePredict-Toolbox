@@ -2,11 +2,12 @@
 % < Author: Gerardo Chowell  ==================================================>
 % <============================================================================>
 
-function [Phatss,npatches,onset_thr,typedecline1,curves,bestfit,data1,P0,AICc_best,RelLik_best,factor1,d,fitResult,bootstrapDiagnostics]=fittingModifiedLogisticFunctionPatchMultiple(RMSES,relativelik_i,PS,data1,DT,epidemic_period,M,flagX,numstartpoints,rank1)
+function [Phatss,npatches,onset_thr,typedecline1,curves,bestfit,data1,P0,AICc_best,RelLik_best,factor1,d,fitResult,bootstrapDiagnostics]=fittingModifiedLogisticFunctionPatchMultiple(RMSES,relativelik_i,PS,data1,DT,epidemic_period,M,flagX,numstartpoints,rank1,doPlot)
 %FITTINGMODIFIEDLOGISTICFUNCTIONPATCHMULTIPLE Accepted fit and bootstrap of one ranked model.
 %   Takes row RANK1 of the search ranking (RMSES, PS), scores its curve, and
 %   derives parameter uncertainty by parametric bootstrap: M synthetic
 %   datasets are drawn around the fitted curve and each is refitted.
+%   Pass false as the final argument to run without opening a figure.
 %
 %   Revision SW-2.
 %     * The ranked fit is bootstrapped as it stands. Before, its parameters
@@ -53,7 +54,8 @@ global smoothfactor1
 global LBe UBe
 
 
-close all
+if nargin<11, doPlot=true; end
+if doPlot, close all; end
 
 fitSettings=spatialWaveFitSettings();
 odeOptions=spatialWaveOdeOptions();
@@ -98,6 +100,7 @@ RelLik_best=NaN;
 
 P0=full(double(PS(index1,:)));
 P0_search=P0;
+if patchCap==1, P0(5)=0; end
 
 % <=============================================================================================>
 % <================================ Data and fit context ======================================>
@@ -133,8 +136,8 @@ if ~isempty(weekdayCurve)
 end
 
 initialSeed=I0;
-if onset_fixed==1, initialSeed=I0/npatches_fixed; end
-[LB,UB,isLog]=spatialWaveSearchSpace(data,flag1,method1,fitSettings,initialSeed);
+if onset_fixed==1 && patchCap>1, initialSeed=I0/npatches_fixed; end
+[LB,UB,isLog]=spatialWaveSearchSpace(data,flag1,method1,fitSettings,initialSeed,patchCap);
 
 % Explicit fit context: the objective reads nothing from globals. The decline
 % family of the selected model, RMSES(index1,3), is part of it.
@@ -174,13 +177,12 @@ if ~isempty(weekdayCurve) % revision SW-5: the curve on the scale of the data
 end
 nActiveFit=activation.nActive; % sub-epidemics active by the end of the calibration period
 
-figure(10)
-
-for j=1:nActiveFit
-
-    plot(timevect,patchIncidence(:,j))
-    hold on
-
+if doPlot
+    figure(10)
+    for j=1:nActiveFit
+        plot(timevect,patchIncidence(:,j))
+        hold on
+    end
 end
 
 bestfit=totinc;
@@ -212,17 +214,17 @@ if fitSettings.checkPatchLimit
 end
 
 % normal distribution of the error structure
-if method1==0 & dist1==0
+if method1==0 && dist1==0
 
     var1=sum((bestfit-data).^2)./(length(bestfit)-numparams); % last revised: 16 Oct 2022
     factor1=sqrt(var1);
 
-elseif method1==6 & dist1==6
+elseif method1==6 && dist1==6
 
     var1=sum((bestfit-data).^2)./(length(bestfit)-numparams); % last revised: 04 Oct 2024
     factor1=sqrt(var1)/sqrt(2);  % scale parameter: b= sigma/sqrt(2);
 
-elseif method1==3 | method1==4 | method1==5
+elseif method1==3 || method1==4 || method1==5
 
     % Revision SW-1: the synthetic datasets of this ranked model are drawn
     % with ITS OWN fitted dispersion. Before, factor1 kept the value the
@@ -233,11 +235,13 @@ elseif method1==3 | method1==4 | method1==5
 end
 
 
-plot(timevect,totinc,'r')
-hold on
-plot(timevect,data,'bo')
-xlabel('Time (days)');
-ylabel('Incidence')
+if doPlot
+    plot(timevect,totinc,'r')
+    hold on
+    plot(timevect,data,'bo')
+    xlabel('Time (days)');
+    ylabel('Incidence')
+end
 
 
 % <=============================================================================================>
@@ -266,8 +270,10 @@ curves=zeros(length(yi),M);
 startSets=cell(M,1);
 unitMap=spatialWaveUnitMap('make',struct('z0',P,'LB',LB,'UB',UB,'isLog',isLog));
 for real=1:M
-    curves(:,real)=AddPoissonError(yi,1,dist1,factor1,d_hat);
-    startSets{real}=spatialWaveStartPoints(unitMap,fitSettings.bootstrapStarts,1,P);
+    curves(:,real)=spatialWaveRandomDraw(fitSettings.rngSeed,'bootstrap',rank1,real, ...
+        @AddPoissonError,yi,1,dist1,factor1,d_hat);
+    startSets{real}=spatialWaveRandomDraw(fitSettings.rngSeed,'refit',rank1,real, ...
+        @spatialWaveStartPoints,unitMap,fitSettings.bootstrapStarts,1,P);
 end
 
 if ismember(method1,[3 4 5])

@@ -4,6 +4,13 @@ One version number covers the MATLAB toolbox and the Python port. It is recorded
 
 The **fit revision** (`spatialWaveFitRevision.m`, `spatialWaveFitRevision()` in the Python port) changes whenever a revision changes what a fit computes. Every change of fit revision gets a new version, so a version identifies the numbers it produces. The README section [Changes for existing users](README.md#changes-for-existing-users) describes each revision in full.
 
+## 2.3.1+sw19 — unreleased (fit revision SW-19)
+
+- Refit saved analyses before forecasting. The seed now selects a different sequence of draws.
+- With a fixed seed, the initial search, simulated bootstrap observations, refit starts and forecast noise have independent random streams. Draws for each rank and replicate can be reproduced regardless of task order. Changing the number of refit starts preserves each synthetic dataset for a given fitted distribution.
+- Random perturbations use free parameters only. Each bootstrap refit starts from the fitted vector, one perturbed copy and `bootstrapStarts` Latin-hypercube points. Duplicate rows are removed.
+- One configured component uses the SubEpiPredict growth guesses and fixes the unused decline parameter at zero during search and refitting. A wave retains its configured dimension even if only one component activates. Run `testSpatialWaveReproducibility` from the MATLAB code folder.
+
 ## 2.3.1+sw18 — unreleased (fit revision SW-18)
 
 - Refit previously saved models. The default growth bounds agree with SubEpiPredict m9 for one component. `legacyBounds` restores the nominal SW-17 bounds subject to capacity feasibility. Each active component must have capacity above its own seed. Generalized growth has no capacity.

@@ -21,5 +21,6 @@ function revision = spatialWaveFitRevision()
 % SW-16 adds optional local threshold refinement and a replay of the component cap.
 % SW-17 locates activations independently of the observation grid.
 % SW-18 aligns growth bounds, validates active capacities and preserves zeros.
-revision = 'SW-18';
+% SW-19 isolates random streams and fixes q for one component.
+revision = 'SW-19';
 end

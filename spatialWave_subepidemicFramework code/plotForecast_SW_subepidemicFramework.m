@@ -441,7 +441,8 @@ for run_id=-1
 
             curvesforecasts1=[curvesforecasts1 totinc];
 
-            forecasts2=AddPoissonError(cumsum(totinc),20,dist1,factor1,d_hat);
+            forecasts2=spatialWaveRandomDraw(forecastRngInfo.seed,'forecast',rankx,realization, ...
+                @AddPoissonError,cumsum(totinc),20,dist1,factor1,d_hat);
 
             curvesforecasts2=[curvesforecasts2 forecasts2];
 

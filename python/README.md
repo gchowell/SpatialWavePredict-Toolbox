@@ -8,7 +8,7 @@ The public workflow follows the MATLAB names, argument order and output conventi
 
 [Quick start](#quick-start) · [MATLAB to Python](#matlab-to-python) · [Options and settings](#options-and-settings) · [Differences from MATLAB](#differences-from-matlab) · [Tests and validation](#tests-and-validation)
 
-**Version 2.3.1+sw18 (SW-18, unreleased).** Refit saved results before forecasting. This revision aligns the growth bounds with SubEpiPredict for one component, checks active capacities and rejects material cumulative declines. Zero incidence stays zero in fitting, simulation and scoring. The grid remains the default for [onset thresholds](../docs/adaptive-threshold.md).
+**Version 2.3.1+sw19 (SW-19, unreleased).** Refit saved results before forecasting. A single configured component now uses the SubEpiPredict growth guesses with `q = 0`. A fixed seed separates the initial search, bootstrap observations, refit starts and forecast noise. Only free parameters are perturbed. The previous revision aligned the growth bounds with SubEpiPredict for one component, checked active capacities and rejected material cumulative declines. Zero incidence stays zero in fitting, simulation and scoring. The grid remains the default for [onset thresholds](../docs/adaptive-threshold.md).
 
 ## Installation
 
@@ -229,7 +229,7 @@ The drivers also return their results. `Run_SW_subepidemicFramework` returns a l
 
 ## Differences from MATLAB
 
-- **Random numbers.** The seeded stream is a Mersenne Twister as in MATLAB, but NumPy turns it into start points, normal, Poisson and negative binomial variates differently. A seeded Python run repeats itself, not the MATLAB run with the same seed: bootstrap intervals and forecast scores differ between the languages as they do between two seeds.
+- **Random numbers.** Python uses NumPy MT19937 streams derived from the seed, stage, model rank and replicate. MATLAB uses Twister for the initial search and separate MRG32k3a substreams for the bootstrap, refit starts and forecast noise. Repeat a run in the same language and environment to reproduce its draws. Use `rngSeed=None` in Python or `U.rngSeed=[]` in MATLAB to manage the random state yourself.
 - **Optimizer.** MATLAB runs `fmincon` from each start point of a `MultiStart`; the port runs SciPy's SLSQP in the same unit coordinates, on the same scaled objective, with the same finite-difference step, from start points drawn the same way, and the same Nelder-Mead polish when the gradient at the solution is large. The surface of a wave model has several local minima, and the two programs can end in different ones. In the quick start the port found the four models of the MATLAB figure and one better minimum (see below).
 - **ODE solver.** MATLAB calculates each crossing time from the active component’s growth law, integrates all components to that time with `ode15s` and restarts at the crossing. The sub-epidemics are coupled only through the time of that crossing, so the port integrates them one at a time with LSODA (`scipy.integrate.odeint`) at the same tolerances (1e-8 relative, 1e-10 absolute) and locates each crossing to that tolerance. Trajectories agree with an event-driven solve of the coupled system to about 5e-7 relative (`tests/test_model.py`).
 - **Parallel use** is off by default, as explained above.

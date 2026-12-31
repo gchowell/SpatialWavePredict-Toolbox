@@ -57,7 +57,7 @@ _DEFAULTS = dict(
 
 
 def spatialWaveFitRevision():
-    """Name of the revision of the fitting layer: ``'SW-18'``.
+    """Name of the revision of the fitting layer: ``'SW-19'``.
 
     Port of ``spatialWaveFitRevision.m``. It is saved with every fit
     (variable ``fitRevision``) and changes only when a revision changes what
@@ -70,9 +70,10 @@ def spatialWaveFitRevision():
     model (flag1 = 2) is ``r C^p (1 - (C/K)^a)``; fits with another flag1 do
     not change. SW-17 updates threshold crossing times in the MATLAB and
     Octave simulator. SW-18 aligns the growth bounds and preserves zero
-    incidence. The shared revision prevents reuse of older fits.
+    incidence. SW-19 separates random streams and matches single-component
+    initialization to SubEpiPredict m10. Refit older saved models.
     """
-    return "SW-18"
+    return "SW-19"
 
 
 def options_fit_settings_sw():

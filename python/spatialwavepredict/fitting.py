@@ -46,7 +46,7 @@ from .search import (
     unique_rows_stable,
 )
 from .settings import resolve_fit_settings, spatialWaveFitSeries
-from .utils import Struct, get_rng, mat2str, movmean, num2str
+from .utils import Struct, _stage_rng, get_rng, mat2str, movmean, num2str
 from .refinement import refine_screen, write_refinement
 from .weekday import spatialWaveWeekdayCurve, spatialWaveWeekdayFactors
 
@@ -783,7 +783,7 @@ def fittingModifiedLogisticFunctionPatchABC(
         ``dist1``, ``patchCap``, ``weekday``, ``file`` ...
     """
     fitSettings = resolve_fit_settings(fit_settings)
-    rng = get_rng(rng)
+    rng = _stage_rng(fitSettings.rngSeed, "search") if rng is None else get_rng(rng)
     flag1 = flagX
     npatches_fixed = int(npatches_fixed)
     factor1 = None
@@ -843,18 +843,9 @@ def fittingModifiedLogisticFunctionPatchABC(
     # <==============================================================================>
     # <============ Search space, seed and start points =============================>
     # <==============================================================================>
-    # The parameters are shared by all sub-epidemics, so the bounds, the seed
-    # and the start points are the same for every candidate. Rows of
-    # starts_base are in original units; the Latin hypercube is drawn in unit
-    # coordinates, so r, K and alpha are sampled log-uniformly.
-    # Synchronous models split the initial count. Keep the joint box wide
-    # enough for the largest candidate and check each active K in simulation.
-    initialSeed = I0 / npatches_fixed if onset_fixed == 1 else I0
-    LB, UB, isLog, z0 = spatialWaveSearchSpace(data, flag1, method1, fitSettings, initialSeed)
-    P0 = z0  # earlier name of the seed, kept in the saved file
-    unitMap = spatialWaveUnitMap("make", dict(z0=z0, LB=LB, UB=UB, isLog=isLog))
+    # A one-patch candidate has no decline, even in a larger search.
+    # All multi-patch candidates continue to share a single search box.
     nStarts = max(0, int(math.floor(numstartpoints)))
-    starts_base = spatialWaveStartPoints(unitMap, nStarts, 0, z0, rng)
 
     # <==============================================================================>
     # <================= Onset thresholds and numbers of sub-epidemics ==============>
@@ -878,7 +869,33 @@ def fittingModifiedLogisticFunctionPatchABC(
     # <================================================================================================>
     # <==== Evaluate AICc across models with different number of subepidemics and C_thr values ========>
     # <================================================================================================>
-    for configuredNpatches in npatchess:
+    for candidate_index, configuredNpatches in enumerate(npatchess):
+        # The first configuration has one patch. Initialize a second map
+        # once at the first multi-patch candidate, then reuse it.
+        if candidate_index < 2:
+            initialSeed = I0 / npatches_fixed if onset_fixed == 1 and configuredNpatches > 1 else I0
+            try:
+                LB, UB, isLog, z0 = spatialWaveSearchSpace(
+                    data, flag1, method1, fitSettings, initialSeed, npatches=configuredNpatches
+                )
+            except SpatialWaveError as exc:
+                if not (exc.identifier == "SpatialWave:KBounds" and configuredNpatches == 1
+                        and onset_fixed == 1 and npatches_fixed > 1):
+                    raise
+                # A capacity below I0 can still fit I0/n. Check the joint
+                # bounds before skipping only the infeasible single model.
+                spatialWaveSearchSpace(data, flag1, method1, fitSettings,
+                                       I0 / npatches_fixed, npatches=npatches_fixed)
+                spatialWaveWarning(
+                    "SpatialWave:SingleCapacity",
+                    "KUB cannot accommodate the full initial count. Skipping the one-patch "
+                    "candidate and continuing with synchronous candidates that split the count.",
+                )
+                continue
+            unitMap = spatialWaveUnitMap("make", dict(z0=z0, LB=LB, UB=UB, isLog=isLog))
+            starts_base = spatialWaveStartPoints(unitMap, nStarts, 0, z0, rng)
+            if configuredNpatches == 1:
+                single_space = LB, UB, isLog, z0, starts_base
         # AICc needs more informative data points than parameters plus one
         # (getAICc). A candidate that is too large for this series is not
         # fitted. Revision SW-12: the first point is fixed at the first
@@ -1033,6 +1050,9 @@ def fittingModifiedLogisticFunctionPatchABC(
     # The search fitted this row with its configured number of sub-epidemics;
     # RMSES holds the number that became active (see spatialWavePatchCap).
     patchCap = spatialWavePatchCap(npatches, onset_thr, onset_fixed, npatches_fixed)
+    if patchCap == 1:
+        LB, UB, isLog, z0, starts_base = single_space
+    P0 = z0
     _, x, totinc, patchIncidence, _ = simulateSpatialWave(
         timevect, I0, patchCap, onset_fixed, onset_thr, flag1, typedecline1, r_hat, p_hat, a_hat, K_hat, q_hat
     )
@@ -1399,6 +1419,9 @@ def fittingModifiedLogisticFunctionPatchMultiple(
         ``parameterNames``, ``identifiability`` and ``notIdentified``.
     """
     fitSettings = resolve_fit_settings(fit_settings)
+    # Standalone callers may explicitly supply their own stream. In that
+    # case draw all datasets before generating any optimizer starts.
+    master = fitSettings.rngSeed if rng is None else None
     rng = get_rng(rng)
     flag1 = flagX
     M = int(M)
@@ -1458,8 +1481,10 @@ def fittingModifiedLogisticFunctionPatchMultiple(
     if weekdayCurve is not None:
         I0 = I0 / weekdayCurve[0]
 
-    initialSeed = I0 / npatches_fixed if onset_fixed == 1 else I0
-    LB, UB, isLog, _ = spatialWaveSearchSpace(data, flag1, method1, fitSettings, initialSeed)
+    initialSeed = I0 / npatches_fixed if onset_fixed == 1 and patchCap > 1 else I0
+    LB, UB, isLog, _ = spatialWaveSearchSpace(data, flag1, method1, fitSettings, initialSeed, npatches=patchCap)
+    if patchCap == 1:
+        P0[4] = 0.0
 
     # Explicit fit context: the objective reads nothing from globals. The
     # decline family of the selected model is part of it.
@@ -1572,8 +1597,11 @@ def fittingModifiedLogisticFunctionPatchMultiple(
     startSets = []
     unitMap = spatialWaveUnitMap("make", dict(z0=P, LB=LB, UB=UB, isLog=isLog))
     for real in range(M):
-        curves[:, real] = AddPoissonError(yi, 1, dist1, factor1, d_hat, rng)[:, 0]
-        startSets.append(spatialWaveStartPoints(unitMap, fitSettings.bootstrapStarts, 1, P, rng))
+        data_rng = _stage_rng(master, "data", rank1, real) if master is not None else rng
+        curves[:, real] = AddPoissonError(yi, 1, dist1, factor1, d_hat, data_rng)[:, 0]
+    for real in range(M):
+        refit_rng = _stage_rng(master, "refit", rank1, real) if master is not None else rng
+        startSets.append(spatialWaveStartPoints(unitMap, fitSettings.bootstrapStarts, 1, P, refit_rng))
 
     if method1 in (3, 4, 5):
         curves[0, :] = data[0]

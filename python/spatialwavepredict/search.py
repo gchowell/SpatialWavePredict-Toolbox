@@ -15,6 +15,7 @@ import math
 import numpy as np
 
 from .errors import SpatialWaveError
+from .model import _check_patch_count
 from .settings import resolve_fit_settings
 from .utils import Struct, get_rng, movmean
 
@@ -62,11 +63,13 @@ def getSpatialWaveBounds(flag1, data, LBe, UBe):
     return LB, UB
 
 
-def spatialWaveSearchSpace(data, flag1, method1, settings=None, initialSeed=None):
+def spatialWaveSearchSpace(data, flag1, method1, settings=None, initialSeed=None, npatches=None):
     """Bounds, coordinate scales and seed of the fit.
 
-    Port of ``spatialWaveSearchSpace.m``. The parameters are shared by all
-    sub-epidemics, so the search space is the same for every candidate model.
+    Port of ``spatialWaveSearchSpace.m``. Pass ``npatches=1`` for a
+    configured single component. This fixes the unused decline parameter
+    at zero and uses the same initial guesses as SubEpiPredict. Omitting
+    the argument retains the general multi-component search space.
 
     Returns ``(LB, UB, isLog, z0)``, each with 7 entries
     ``[r, p, a, K, q, alpha, d]``.
@@ -80,12 +83,16 @@ def spatialWaveSearchSpace(data, flag1, method1, settings=None, initialSeed=None
     ``isLog``  True for the coordinates searched on a log scale: r, K and
         alpha, when the setting is on, the lower bound is positive and the
         parameter is free.
-    ``z0``  the seed ``[0.2, 0.9, 1, sum(data), 0.3, 1, 1]``, projected into
-        the bounds.
+    ``z0``  the multi-component seed is ``[0.2, 0.9, 1, sum(data), 0.3, 1, 1]``.
+        With one component, q is zero and r starts at 0.1 except for
+        Gompertz, where r starts at 1 - data[0]/sum(data). Each seed is
+        projected into its search bounds.
 
     ``data`` is the calibration incidence (the unsmoothed series).
     """
     settings = resolve_fit_settings(settings)
+    if npatches is not None:
+        npatches = _check_patch_count(npatches)
     try:
         data = np.asarray(data, dtype=float)
         ok = data.size >= 1 and (data.ndim <= 1 or (data.ndim == 2 and 1 in data.shape))
@@ -146,14 +153,30 @@ def spatialWaveSearchSpace(data, flag1, method1, settings=None, initialSeed=None
             "Bounds must be finite with lower <= upper. Check rLB ... qUB in options_fit_settings_sw.m.",
         )
 
+    # This is the configured cap. A multi-patch model with only one
+    # activation in the training window can still activate more later.
+    if npatches == 1:
+        LB[4] = UB[4] = 0.0
+
     isLog = np.zeros(7, dtype=bool)
     isLog[0] = settings.logScaleR
     isLog[3] = settings.logScaleK
     isLog[5] = settings.logScaleAlpha
     isLog = isLog & (LB > 0) & (UB > LB)
 
-    z0 = np.array([0.2, 0.9, 1, float(np.sum(data)), 0.3, 1, 1])
+    total = float(np.sum(data))
+    z0 = np.array([0.2, 0.9, 1, total, 0.3, 1, 1])
+    if npatches == 1:
+        z0[0] = 0.1
+        if flag1 in (3, 4, 5):
+            z0[1] = 1.0
+        if flag1 == 5:
+            with np.errstate(divide="ignore", invalid="ignore"):
+                z0[0] = 1 - np.divide(data[0], total)
+                z0[2] = np.divide(z0[0], np.log(np.divide(total, data[0])))
     z0 = np.minimum(np.maximum(z0, LB), UB)
+    bad = ~np.isfinite(z0)
+    z0[bad] = LB[bad]
     return LB, UB, isLog, z0
 
 
@@ -345,17 +368,19 @@ def spatialWaveStartPoints(map, nLHS, nJitter, seed=None, rng=None):
     elif nLHS > 0:
         S1 = np.tile(map.z0, (nLHS, 1))
 
-    # jittered copies of the seed
-    S2 = np.zeros((nJitter, map.nz))
-    if nJitter > 0:
-        span = map.UB - map.LB
-        jitter = 10.0 ** (0.1 * rng.standard_normal((nJitter, map.nz)))
-        S2 = np.tile(seed, (nJitter, 1)) * jitter
-        zeroCols = seed == 0
-        if np.any(zeroCols):
-            S2[:, zeroCols] = seed[zeroCols] + 0.01 * rng.standard_normal((nJitter, int(zeroCols.sum()))) * span[zeroCols]
-        S2 = np.minimum(np.maximum(S2, map.LB), map.UB)
-        S2[:, fixed] = map.z0[fixed]
+    # Draw once per free coordinate. A zero seed needs additive noise.
+    # Fixed slots consume no variates, even if their value is zero.
+    S2 = np.tile(seed, (nJitter, 1))
+    if nJitter > 0 and map.nFree > 0:
+        free = ~fixed
+        noise = rng.standard_normal((nJitter, map.nFree))
+        values = seed[free]
+        jittered = values * 10.0 ** (0.1 * noise)
+        zero = values == 0
+        if np.any(zero):
+            span = (map.UB - map.LB)[free]
+            jittered[:, zero] = 0.01 * noise[:, zero] * span[zero]
+        S2[:, free] = np.clip(jittered, map.LB[free], map.UB[free])
 
     starts = np.vstack([S1, S2, seed.reshape(1, -1)])
     starts, _ = unique_rows_stable(starts)

@@ -1,6 +1,6 @@
-function [LB,UB,isLog,z0] = spatialWaveSearchSpace(data,flag1,method1,settings,initialSeed)
+function [LB,UB,isLog,z0] = spatialWaveSearchSpace(data,flag1,method1,settings,initialSeed,npatches)
 %SPATIALWAVESEARCHSPACE Bounds, coordinate scales and seed of the fit.
-%   [LB,UB,isLog,z0] = spatialWaveSearchSpace(data,flag1,method1,settings,initialSeed)
+%   [LB,UB,isLog,z0] = spatialWaveSearchSpace(data,flag1,method1,settings,initialSeed,npatches)
 %
 %   Layout of every vector: [r p a K q alpha d], 7 entries.
 %
@@ -11,7 +11,10 @@ function [LB,UB,isLog,z0] = spatialWaveSearchSpace(data,flag1,method1,settings,i
 %
 %   initialSeed  initial state of the first patch (default first count).
 %           For a joint search, use the smallest such state across candidates.
-%   LB, UB  SW-18 uses the growth bounds of SubEpiPredict m8. legacyBounds
+%   npatches  configured candidate count, independent of how many activate.
+%           Omit to use the historical joint search box. A single component
+%           always has q fixed at zero and uses the SubEpiPredict seed.
+%   LB, UB  SW-18 introduced the shared growth bounds. legacyBounds
 %           restores SW-17 limits subject to capacity feasibility. Explicit
 %           bounds take precedence subject to the same constraint. Each
 %           activated patch must also satisfy its own capacity constraint.
@@ -19,8 +22,9 @@ function [LB,UB,isLog,z0] = spatialWaveSearchSpace(data,flag1,method1,settings,i
 %           alpha, when the setting is on, the lower bound is positive and
 %           the parameter is free. With K between 20 and 1e8 on a linear
 %           scale, 20 of 21 random start points lie above 5e6.
-%   z0      the seed of the earlier search (r = 0.2, p = 0.9, a = 1, K = sum
-%           of the data, q = 0.3, alpha = 1, d = 1), projected into the bounds.
+%   z0      Initial parameter vector, projected into the search box.
+%           A wave starts at r = 0.2 and q = 0.3. For a single component
+%           r starts at 0.1 except for the data-based Gompertz guess.
 %
 %   No global variables are used.
 %
@@ -37,6 +41,12 @@ end
 if ~(isnumeric(method1) && isscalar(method1) && any(method1==0:6))
     error('SpatialWave:InvalidMethod','method1 must be an integer from 0 to 6.');
 end
+if nargin<6, npatches=[]; end
+if ~isempty(npatches) && ~(isnumeric(npatches) && isreal(npatches) && isscalar(npatches) ...
+        && isfinite(npatches) && npatches>=1 && fix(npatches)==npatches)
+    error('SpatialWave:InvalidPatchCount','npatches must be a positive integer.');
+end
+singlePatch = ~isempty(npatches) && npatches==1;
 data = double(data(:));
 
 % bounds of [alpha d] by estimation method
@@ -97,6 +107,7 @@ if any(~isfinite(LB)) || any(~isfinite(UB)) || any(LB>UB)
         'Bounds must be finite with lower <= upper. Check rLB ... qUB in options_fit_settings_sw.m.');
 end
 
+if singlePatch, LB(5)=0; UB(5)=0; end
 isLog = false(1,7);
 isLog(1) = settings.logScaleR;
 isLog(4) = settings.logScaleK;
@@ -104,5 +115,15 @@ isLog(6) = settings.logScaleAlpha;
 isLog = isLog & LB>0 & UB>LB;
 
 z0 = [0.2 0.9 1 sum(data) 0.3 1 1];
+if singlePatch
+    z0(1)=0.1; z0(5)=0;
+    if flag1>=3, z0(2)=1; end
+    if flag1==5
+        total=sum(data);
+        z0(1)=1-data(1)/total;
+        z0(3)=z0(1)/log(total/data(1));
+    end
+end
 z0 = min(max(z0,LB),UB);
+z0(~isfinite(z0)) = LB(~isfinite(z0));
 end
