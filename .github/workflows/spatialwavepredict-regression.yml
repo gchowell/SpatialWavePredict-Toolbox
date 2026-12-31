@@ -1,0 +1,117 @@
+name: SpatialWavePredict regression tests
+
+"on":
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  python:
+    name: Python 3.12
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      MPLBACKEND: Agg
+      OPENBLAS_NUM_THREADS: '1'
+      OMP_NUM_THREADS: '1'
+    defaults:
+      run:
+        working-directory: python
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: '3.12'
+      - name: Install SpatialWavePredict and test dependencies
+        run: python -m pip install -e '.[test]'
+      - name: Run all Python tests including end-to-end model fits
+        run: python -m pytest -q
+
+  octave:
+    name: GNU Octave
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Install Octave and headless graphics support
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y octave gnuplot-nox ghostscript fonts-freefont-otf
+      - name: Check simulation, forecasts, diagnostics and PNG export
+        working-directory: 'spatialWave_subepidemicFramework code'
+        env:
+          GNUTERM: pngcairo
+        run: |
+          octave-cli --version
+          octave-cli --quiet --no-init-file --no-history --eval "
+            addpath(pwd, fullfile(pwd,'tests'));
+            spatialWaveSelfCheck();
+            spatialWaveEnsembleCheck();
+            testSW15();
+            testSW18();
+            testSpatialWaveActivationAccuracy();
+            testSpatialWaveAdaptiveThreshold(false,true);
+            testSpatialWaveThresholdSensitivity();
+            testSpatialWaveFirstActivation();
+            testSpatialWavePatchDiagnostic();
+            testSpatialWaveReproducibility();
+            testStructuralDiagnostics();
+            testBenchmarkPointScores();
+            testEnsembleWeightRules();
+            testForecastRevisions();
+          "
+
+  matlab:
+    name: MATLAB R2024a
+    runs-on: ubuntu-22.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: matlab-actions/setup-matlab@31e8a613854930ab264642ff7484d4461689f95c # v3
+        with:
+          release: R2024a
+          products: >-
+            Optimization_Toolbox
+            Global_Optimization_Toolbox
+            Statistics_and_Machine_Learning_Toolbox
+      - name: Run MATLAB unit tests
+        uses: matlab-actions/run-command@6ae2bf9f18a9a17cac2dea4f3b7c57b15ab36fde # v3
+        with:
+          command: >-
+            cd('spatialWave_subepidemicFramework code');
+            addpath(pwd, fullfile(pwd,'tests'));
+            results = runtests('tests');
+            assert(numel(results) >= 15, 'Expected at least 15 MATLAB unit tests.');
+            assertSuccess(results);
+      # These standalone functions are outside the tests folder.
+      - name: Check native MultiStart, graphics, diagnostics and forecast tables
+        uses: matlab-actions/run-command@6ae2bf9f18a9a17cac2dea4f3b7c57b15ab36fde # v3
+        with:
+          command: >-
+            cd('spatialWave_subepidemicFramework code');
+            addpath(pwd);
+            testSW15();
+            testSW18();
+            testSpatialWaveActivationAccuracy();
+            testSpatialWaveAdaptiveThreshold(false,true);
+            testSpatialWaveAdaptiveThreshold(true,false);
+            testSpatialWaveThresholdSensitivity();
+            testSpatialWaveFirstActivation();
+            testSpatialWavePatchDiagnostic();
+            testSpatialWaveReproducibility();
+            testStructuralDiagnostics();
+            testAICcLabels();
+            testBenchmarkPointScores();
+            testEnsembleWeightRules();
+            testForecastRevisions();
+            testIssuedWIS();
+            testPointForecastMedians();
