@@ -22,5 +22,6 @@ function revision = spatialWaveFitRevision()
 % SW-17 locates activations independently of the observation grid.
 % SW-18 aligns growth bounds, validates active capacities and preserves zeros.
 % SW-19 isolates random streams and fixes q for one component.
-revision = 'SW-19';
+% SW-20 estimates empirical dispersion from each ranked fit.
+revision = 'SW-20';
 end

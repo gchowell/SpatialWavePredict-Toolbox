@@ -4,9 +4,9 @@ SpatialWavePredict is a MATLAB toolbox for fitting epidemic curves and generatin
 
 The toolbox ranks fitted models by the corrected Akaike information criterion (AICc) for likelihood fits and by a penalized Pearson statistic for method 2. It generates individual and ensemble forecasts, and scores them against a flat baseline. It also reports practical parameter identifiability and estimates the effective reproduction number from the fitted incidence curve.
 
-**Version 2.3.1+sw19** (fit revision `SW-19`, unreleased). Refit saved models before forecasting. Changes by release are in the [changelog](CHANGELOG.md).
+**Version 2.3.1+sw20** (fit revision `SW-20`, unreleased). Refit saved models before forecasting. Changes by release are in the [changelog](CHANGELOG.md).
 
-[Quick start](#quick-start) · [Use your own data](#use-your-own-data) · [Model and settings](#model-and-settings) · [Adaptive thresholds](docs/adaptive-threshold.md) · [Evaluate forecasts](#evaluate-forecasts-across-dates) · [Parameter identifiability](#parameter-identifiability) · [Reproduction number](#effective-reproduction-number) · [Output files](#output-files) · [Python version](#python-version) · [Citation](#citation)
+[Quick start](#quick-start) · [One-subepidemic validation](#one-subepidemic-validation) · [Use your own data](#use-your-own-data) · [Model and settings](#model-and-settings) · [Adaptive thresholds](docs/adaptive-threshold.md) · [Evaluate forecasts](#evaluate-forecasts-across-dates) · [Parameter identifiability](#parameter-identifiability) · [Reproduction number](#effective-reproduction-number) · [Output files](#output-files) · [Python version](#python-version) · [Citation](#citation)
 
 ## Quick start
 
@@ -267,7 +267,11 @@ The function uses the renewal equation to estimate $R_t$ from the model incidenc
 
 ## Output files
 
-Forecast trajectory CSVs include `predictive_median` (the issued 0.50 quantile after observation noise), `model_median` (before observation noise), and `point_forecast` (the value used for MAE, MSE and RMSE). The numeric flag `point_score_uses_model_median` is 1 for the model median and 0 for the predictive median. This toolbox uses the median of the noise-free trajectories for ranked models and the weighted median of the pooled noise-free trajectories for ensembles. To reproduce MAE and MSE through lead *h*, take the mean absolute and mean squared differences between `data` and `point_forecast` over forecast rows 1 through *h* after calibration.
+The trajectory CSV records the value used for MAE, MSE and RMSE in `point_forecast`. For ranked models and ensembles it equals `predictive_median`, the issued 0.50 quantile after observation noise, floored at zero. Ensembles use the weighted quantile of the pooled predictive draws. The flag `point_score_uses_model_median` is 0. The file retains `model_median` before observation noise and appends `predictive_mean`, the mean of the nonnegative predictive draws with ensemble weights where applicable.
+
+To reproduce MAE or MSE through lead *h*, average absolute or squared differences between `data` and `point_forecast` over forecast rows 1 through *h*. A missing observation makes cumulative coverage unavailable for any horizon that includes it. Later observed leads still have individual scores.
+
+For least squares with empirical negative binomial noise (`method1=0`, `dist1=2`), the default `dispersionMethod='pearson'` compares raw incidence with each accepted fit on the observation scale. It excludes the fixed initial count and fitted means below 0.5, and divides the Pearson sum by the number of usable observations minus the free curve parameter count. An undefined estimate or one at most 1 selects Poisson noise. The rank file stores the estimate and effective factor in `bootstrapDiagnostics.dispersion`. To reproduce the previous seven-observation calculation, set `U.dispersionMethod = 'legacy'` in `options_fit_settings_sw.m` and refit. Forecasts reuse the saved factor.
 
 For cross-toolbox MAE and MSE, use the [issued-median benchmark](docs/point-benchmark/README.md). It scores all supplied forecast files on the same held-out observations and reports the number of shared targets.
 
@@ -302,6 +306,8 @@ Rows 76–78 are the first three forecast days in this example. To check another
 | Parameter uncertainty and effective reproduction number | `identifiability-*.csv`, `Rt-ranked(k)-*.csv` and `Rt-summary-*.csv` |
 
 ### Changes for existing users
+
+**Version 2.3.1+sw20 (SW-20).** Refit saved models and reissue forecasts. Empirical negative binomial noise now uses rank-specific Pearson dispersion. Point scores use the issued predictive median. The one-component comparison uses SubEpiPredict m11.
 
 **Version 2.3.1+sw19 (SW-19).** Refit saved models. Single-component candidates start at the same growth guesses as SubEpiPredict m10, with the inactive decline parameter fixed at zero. A configured wave still allows decline when only its first component has activated. The search, bootstrap data, refit starts and forecast noise use separate streams for a fixed seed. Each replicate has its own draws. Only free parameters are perturbed. Run `testSpatialWaveReproducibility` from the MATLAB code folder. The SubEpiPredict m10 repository includes cross-toolbox checks for MATLAB, Octave and Python.
 
@@ -340,6 +346,42 @@ After fitting, the following command exports figures from that run to a separate
 ```matlab
 make_readme_figures(52, '05-11-2020', 30, 1, fullfile('output','figures'));
 ```
+
+## One-subepidemic validation
+
+**SubEpiPredict `m11` and SpatialWavePredict `SW-20` agreed exactly on all nine shared estimation and noise combinations.** Each comparison used the same 56 daily Singapore SARS observations through April 21, 2003, with 23 predictive quantiles for each of the next 14 days. The two toolboxes used matched settings and random streams within each run.
+
+| Environment | Model | Refits per combination | Paired refits | Largest absolute score difference |
+|---|---|---:|---:|---:|
+| MATLAB, native `MultiStart` | Logistic | 10 | 90 | 0 |
+| MATLAB, quick | Logistic | 3 | 27 | 0 |
+| Octave 7.3.0, quick | Logistic | 3 | 27 | 0 |
+| Python, public fit and forecast functions | Generalized logistic | 3 | 27 | 0 |
+
+In native MATLAB, the maximum absolute difference was also zero for parameter estimates, objective values, AICc, bootstrap samples, refitted parameters, forecast trajectories and predictive quantiles. The fixed-parameter checks covered six growth laws, both onset modes and six shared objectives. SpatialWavePredict’s Pearson objective with Poisson noise (`method1=2`, `dist1=1`) passed a separate formula check and is excluded from the nine comparisons.
+
+Both toolboxes also passed `testPointForecastMedians` for individual and weighted ensemble forecasts. The test recomputes MAE and MSE from the issued predictive median, checks the predictive mean and verifies that a missing observation leaves cumulative coverage undefined.
+
+These results measure agreement between the toolboxes within each environment. Estimating interval calibration or forecast accuracy across outbreaks requires separate evaluation.
+
+### Reproduce the comparison
+
+Use complete copies of [SubEpiPredict](https://github.com/gchowell/SubEpiPredict-Toolbox) and [SpatialWavePredict](https://github.com/gchowell/SpatialWavePredict-Toolbox) at the revisions above. Start MATLAB in SubEpiPredict’s `ensemble n-subepidemic code v1.0` folder. At the prompt, select `simulateSpatialWave.m` in SpatialWavePredict’s `spatialWave_subepidemicFramework code` folder.
+
+```matlab
+R = check_spatial_wave('quick',3);
+T = check_spatial_wave('native',10,R.spRoot,R.swRoot);
+assert(strcmp(R.status,'PASS') && strcmp(T.status,'PASS'))
+disp(array2table(T.summary,'VariableNames',T.columns))
+
+cd(R.spRoot)
+testPointForecastMedians
+cd(R.swRoot)
+testPointForecastMedians
+cd(R.spRoot)
+```
+
+Quick mode uses Statistics and Machine Learning Toolbox. Native mode also requires Optimization Toolbox and Global Optimization Toolbox. For the [Python comparison](python/README.md#one-subepidemic-validation), use the same two repositories.
 
 <a id="reproducibility-and-troubleshooting"></a>
 

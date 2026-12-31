@@ -137,7 +137,7 @@ def test_rank_files_hold_the_accepted_fit_and_its_refits(small):
         assert S.Phatss.shape == (10, 7)
         assert S.curves.shape == (45, 10)
         assert S.data1.shape == (45, 2)
-        assert S.fitRevision == sw.spatialWaveFitRevision() == "SW-19"
+        assert S.fitRevision == sw.spatialWaveFitRevision() == "SW-20"
         np.testing.assert_array_equal(S.P0, r.PS[k - 1])
         assert S.AICc_best == r.RMSES[k - 1, 3]
         assert [S.npatches, S.onset_thr, S.typedecline1] == list(r.RMSES[k - 1, :3])
@@ -361,8 +361,10 @@ def test_plotForecast_files_and_figures(small, small_forecast):
             headers, trajectory = readtable(_files(small.out, traj_prefix + "-*horizon-30-*.csv")[0])
             forecast = trajectory[-len(group):]
             point = forecast[:, headers.index("point_forecast")]
-            np.testing.assert_array_equal(point, forecast[:, headers.index("model_median")])
-            assert np.all(forecast[:, headers.index("point_score_uses_model_median")] == 1)
+            np.testing.assert_array_equal(point, forecast[:, headers.index("predictive_median")])
+            assert np.all(forecast[:, headers.index("point_score_uses_model_median")] == 0)
+            assert np.all(forecast[:, headers.index("predictive_mean")] >= 0)
+            assert np.all(np.isfinite(forecast[:, headers.index("model_median")]))
             error = forecast[:, headers.index("data")]-point
             np.testing.assert_allclose(group[:, 2], np.cumsum(abs(error))/group[:, 1])
             np.testing.assert_allclose(group[:, 3], np.cumsum(error**2)/group[:, 1])
@@ -924,3 +926,19 @@ def test_final_sars_snapshot_is_unscored_and_legacy_file_rejected(tmp_path):
         assert rows[-4:, names.index("day")].tolist() == [6, 7, 8, 9]
         if "data" in names:
             assert np.isnan(rows[-4:, names.index("data")]).all()
+
+
+def test_predictive_mean_and_missing_outcome():
+    from spatialwavepredict.forecast import _predictive_mean, _scores_at_lead
+    from spatialwavepredict.scores import computeforecastperformance, computeQuantiles
+
+    draws = np.array([[-5., 3.], [-2., 6.], [1., 2.], [1., 3.]])
+    np.testing.assert_allclose(_predictive_mean(draws), [1.5, 3, 1.5, 2])
+    np.testing.assert_allclose(_predictive_mean(draws, np.array([3, 1])), [.75, 1.5, 1.25, 1.5])
+    actual = np.column_stack([np.arange(4), [0., 2., np.nan, 2.]])
+    point = np.maximum(np.median(draws, axis=1), 0)
+    scores = computeforecastperformance(actual[:1], actual, point, draws, 3)
+    np.testing.assert_allclose(scores[8][:, 1], [100., np.nan, np.nan])
+    _, quantiles, _ = computeQuantiles(actual[:1], draws, 3)
+    direct = _scores_at_lead(quantiles, actual[1:, 1], point[1:])
+    np.testing.assert_allclose(direct[:, 2], [100., np.nan, 100.])

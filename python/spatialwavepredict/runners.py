@@ -13,7 +13,6 @@ from .errors import SpatialWaveError, spatialWaveWarning
 from .figures import FONT_SIZE
 from .fitting import fittingModifiedLogisticFunctionPatchABC, fittingModifiedLogisticFunctionPatchMultiple
 from .io import snapshot_rows, OutputNames, load_area_series, save_mat, to_json
-from .noise import getMeanVarianceRatio
 from .optionsets import options as default_options
 from .optionsets import resolve_options
 from .ranking import finalizeSpatialWaveFits, spatialWaveSameCurveModels
@@ -106,7 +105,6 @@ def Run_SW_subepidemicFramework(
     onset_fixed = opts.onset_fixed
     smoothfactor1 = opts.smoothfactor1
     calibrationperiod1 = opts.calibrationperiod1
-    factor1 = None
 
     # The error structure that goes with the estimation method, the same in
     # the fit and in the plotting and forecast functions, and a check of all
@@ -231,13 +229,6 @@ def Run_SW_subepidemicFramework(
         )  # fmt: skip
         return results
 
-    if method1 == 0 and dist1 == 2:
-        # estimate <factor1>, the variance to mean ratio to scale the NB error structure
-        binsize1 = 7
-        ratios, _ = getMeanVarianceRatio(data1, binsize1, 2)
-        keep = ratios[:, 0] > 0
-        factor1 = float(np.mean(ratios[keep, 0])) if np.any(keep) else float("nan")
-
     # <==============================================================================================>
     # <================ Adjusted incidence data for further analysis ================================>
     # <==============================================================================================>
@@ -255,8 +246,6 @@ def Run_SW_subepidemicFramework(
         smoothfactor1=smoothfactor1, calibrationperiod1=calibrationperiod1, fit_settings=fitSettings,
         output_dir=output_dir, plot=plot, verbose=verbose,
     )  # fmt: skip
-    if search.factor1 is not None:
-        factor1 = search.factor1
 
     # Deduplicate the search table once, with parameter/score alignment.
     RMSESx, searchUniqueIndex = unique_rows_stable(RMSESx)
@@ -289,7 +278,7 @@ def Run_SW_subepidemicFramework(
              factor1_rank, d, fitResult, bootstrapDiagnostics) = fittingModifiedLogisticFunctionPatchMultiple(
                 RMSESx, relativelik_i, PS, data1, DT, t_window, M, flag1, numstartpoints, rank1,
                 method1=method1, dist1=dist1, npatches_fixed=npatches_fixed, onset_fixed=onset_fixed,
-                smoothfactor1=smoothfactor1, factor1=factor1, fit_settings=fitSettings, plot=plot, verbose=verbose,
+                smoothfactor1=smoothfactor1, fit_settings=fitSettings, plot=plot, verbose=verbose,
             )  # fmt: skip
 
             cadfilename1 = names.ranked_mat(rank1)

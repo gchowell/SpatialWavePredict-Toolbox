@@ -4,6 +4,11 @@ One version number covers the MATLAB toolbox and the Python port. It is recorded
 
 The **fit revision** (`spatialWaveFitRevision.m`, `spatialWaveFitRevision()` in the Python port) changes whenever a revision changes what a fit computes. Every change of fit revision gets a new version, so a version identifies the numbers it produces. The README section [Changes for existing users](README.md#changes-for-existing-users) describes each revision in full.
 
+## 2.3.1+sw20 — unreleased (fit revision SW-20)
+
+- Refit saved models. With `method1=0` and `dist1=2`, each rank uses Pearson dispersion around its fitted incidence curve for bootstrap and forecast noise. Set `dispersionMethod` to `legacy` to reproduce the old rolling estimate.
+- Ranked and ensemble MAE, MSE and RMSE use the issued nonnegative predictive median. Trajectory files keep the model median and append `predictive_mean`. Recompute forecasts before comparing point scores.
+
 ## 2.3.1+sw19 — unreleased (fit revision SW-19)
 
 - Refit saved analyses before forecasting. The seed now selects a different sequence of draws.

@@ -30,6 +30,7 @@ _DEFAULTS = dict(
     rUpperBoundFactor=10,
     rBoundsByKernel=True, rRateBounds=(1e-3, 10), legacyBounds=False,
     countLikelihoodOnRawData=True,
+    dispersionMethod="pearson",
     optimOptions=None,
     fitMaxAttempts=3,
     useParallel=False,
@@ -57,7 +58,7 @@ _DEFAULTS = dict(
 
 
 def spatialWaveFitRevision():
-    """Name of the revision of the fitting layer: ``'SW-19'``.
+    """Name of the revision of the fitting layer: ``'SW-20'``.
 
     Port of ``spatialWaveFitRevision.m``. It is saved with every fit
     (variable ``fitRevision``) and changes only when a revision changes what
@@ -71,9 +72,10 @@ def spatialWaveFitRevision():
     not change. SW-17 updates threshold crossing times in the MATLAB and
     Octave simulator. SW-18 aligns the growth bounds and preserves zero
     incidence. SW-19 separates random streams and matches single-component
-    initialization to SubEpiPredict m10. Refit older saved models.
+    initialization to SubEpiPredict m10. SW-20 estimates empirical dispersion
+    from each ranked fit. Refit older saved models.
     """
-    return "SW-19"
+    return "SW-20"
 
 
 def options_fit_settings_sw():
@@ -184,6 +186,9 @@ def spatialWaveFitSettings(overrides=None):
     FITTED SERIES (:func:`spatialWaveFitSeries`)
       ``countLikelihoodOnRawData``  True: Poisson and negative-binomial fits
           use the raw counts whatever ``smoothfactor1`` is.
+      ``dispersionMethod``  For least squares with ``dist1=2``, "pearson"
+          estimates dispersion from raw residuals for each ranked fit.
+          "legacy" uses the historical seven-observation moving ratios.
 
     OPTIMIZER (:func:`fitSpatialWaveModel`)
       ``optimOptions``  dict of overrides with the fmincon names
@@ -265,6 +270,8 @@ def spatialWaveFitSettings(overrides=None):
         S.optimOptions = Struct()
 
     # ---- validation -------------------------------------------------------------
+    if not isinstance(S.dispersionMethod, str) or S.dispersionMethod not in ("pearson", "legacy"):
+        raise SpatialWaveError("SpatialWave:FitSettings", "Setting dispersionMethod must be 'pearson' or 'legacy'.")
     for name in ("logScaleR", "logScaleK", "logScaleAlpha", "countLikelihoodOnRawData", "useParallel", "polish",
                  "continuationStart", "adaptiveThreshold", "plotThresholdSensitivity", "checkPatchLimit"):  # fmt: skip
         if not _is_flag(S[name]):
@@ -602,7 +609,7 @@ _NOT_COMPARED = ("plotThresholdSensitivity", "useParallel", "baselineWindow", "P
 # Settings added after revision SW-2 that change the fit, with the value that
 # reproduces a fit made before they existed.
 _ADDED_LATER = {"weekdayAdjustment": False, "rBoundsByKernel": False, "adaptiveThreshold": False,
-                "checkPatchLimit": False, "legacyBounds": True}
+                "checkPatchLimit": False, "legacyBounds": True, "dispersionMethod": "legacy"}
 
 
 def _same(a, b):
@@ -646,6 +653,8 @@ def _plain(v):
             return None
         if v.size == 1:
             x = v.ravel()[0]
+            if isinstance(x, str):
+                return str(x)
             if v.dtype == bool or v.dtype == np.uint8:
                 return bool(x)
             return float(x)

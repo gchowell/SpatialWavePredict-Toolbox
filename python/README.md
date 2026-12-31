@@ -8,7 +8,9 @@ The public workflow follows the MATLAB names, argument order and output conventi
 
 [Quick start](#quick-start) · [MATLAB to Python](#matlab-to-python) · [Options and settings](#options-and-settings) · [Differences from MATLAB](#differences-from-matlab) · [Tests and validation](#tests-and-validation)
 
-**Version 2.3.1+sw19 (SW-19, unreleased).** Refit saved results before forecasting. A single configured component now uses the SubEpiPredict growth guesses with `q = 0`. A fixed seed separates the initial search, bootstrap observations, refit starts and forecast noise. Only free parameters are perturbed. The previous revision aligned the growth bounds with SubEpiPredict for one component, checked active capacities and rejected material cumulative declines. Zero incidence stays zero in fitting, simulation and scoring. The grid remains the default for [onset thresholds](../docs/adaptive-threshold.md).
+**Version 2.3.1+sw20 (SW-20, unreleased).** Refit saved results before forecasting. A single configured component now uses the SubEpiPredict growth guesses with `q = 0`. A fixed seed separates the initial search, bootstrap observations, refit starts and forecast noise. Only free parameters are perturbed. The previous revision aligned the growth bounds with SubEpiPredict for one component, checked active capacities and rejected material cumulative declines. Zero incidence stays zero in fitting, simulation and scoring. The grid remains the default for [onset thresholds](../docs/adaptive-threshold.md).
+
+With `method1=0` and `dist1=2`, the default fit estimates Pearson dispersion separately for each rank. To reproduce the rolling estimate, pass `fit_settings={"dispersionMethod": "legacy"}` to the fit runner. Refit to change dispersion. Ranked and ensemble point scores now use `point_forecast = predictive_median`, the nonnegative issued median. Trajectory files retain `model_median` and append `predictive_mean`.
 
 ## Installation
 
@@ -221,7 +223,7 @@ suffix = ('onsetfixed-0-typedecline-3-flag1-1-method-0-dist-0-horizon-30-'
           'daily-coronavirus-cases-USA-area-52-05-11-2020.csv')
 names, trajectory = sw.readtable('output/ranked(1)-' + tag + suffix)
 print(names)                  # year, month, day, data, median, LB, UB, predictive_median,
-                              # model_median, point_forecast, point_score_uses_model_median
+                              # model_median, point_forecast, point_score_uses_model_median, predictive_mean
 print(trajectory[75:78])      # rows 76-78 of the MATLAB table
 ```
 
@@ -253,9 +255,21 @@ python -m pytest
 
 The tests include ports of the MATLAB test folder: `spatialWaveSelfCheck` (45 checks, with the reference values the MATLAB file states), `spatialWaveEnsembleCheck` (38 checks), `test_candidate_count_isolation`, `test_selected_decline_family_wiring` and `spatialWaveFitDiagnostic`. The others were written for the port. They check each function against an independent calculation (closed-form growth curves, the negative binomial of `scipy.stats`, hand-computed AICc, WIS, weighted quantiles and rolling summaries, the moments of every error structure), the simulator against a reference solver that integrates the coupled system with events, the error identifiers, and whole runs with small settings: fit, final ranking and its guards, plots, forecasts with every weight code, ensembles, Rt, every estimation method and growth model, simultaneous onsets, the weekday adjustment, weekly and yearly data, several areas, repeatability with a seed, parallel against serial, and the rolling forecast with reuse of saved fits and interval adjustment.
 
+### One-subepidemic validation
+
+The Python fit and forecast functions in SubEpiPredict `m11` and SpatialWavePredict `SW-20` produced identical results for all nine shared estimation and noise combinations. The check used one generalized logistic component, 56 daily Singapore SARS observations through April 21, 2003, and seed `1307`. With three bootstrap refits per combination, all **27 paired refits** matched. The fitted curves, shared parameters, AICc, bootstrap draws, forecast trajectories, 23 quantiles at each of 14 forecast leads and ranked forecast scores also matched exactly.
+
+Run this command from the [SubEpiPredict repository root](https://github.com/gchowell/SubEpiPredict-Toolbox) with SpatialWavePredict in a sibling directory. Adjust the path if needed.
+
+```bash
+python3 check_spatial_wave.py ../SpatialWavePredict-Toolbox --bootstraps 3
+```
+
+The script prints `PASS 9 configurations, 27 paired refits, 14 leads, 23 quantiles. All differences zero.` For the empirical negative binomial case alone, use `--case 0,2`. The [MATLAB and Octave results](../README.md#one-subepidemic-validation) compare the two toolboxes separately within each environment.
+
 ### Agreement with the MATLAB toolbox
 
-No MATLAB was available where the port was written. The comparison rests on the numbers the repository shows for the quick start.
+The archived comparison below uses the published MATLAB quick-start values from SW-15. The current SW-20 one-component results appear above.
 
 The MATLAB figure, the Python fit, its figures in [`docs/images`](docs/images) and the forecast scores below were made with revision SW-15 (2026-12-10). The four models and their AICc, below, are unchanged since revision SW-12 in both; the Python forecast scores differ from those of its SW-12 run. Before revision SW-12 the AICc of the same four models was 1343.27, 1345.32, 1346.88 and 1353.92.
 

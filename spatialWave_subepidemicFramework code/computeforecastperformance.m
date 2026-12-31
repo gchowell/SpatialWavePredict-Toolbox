@@ -54,7 +54,7 @@ Ut=(Ut>=0).*Ut;
 
 coverage1=find(datac>=Lt & datac<=Ut);
 
-'prediction coverage (%)='
+% Calibration coverage as a percentage.
 PIc=100*(length(coverage1)./length(datac));
 
 PICS=[PICS;[  PIc]];

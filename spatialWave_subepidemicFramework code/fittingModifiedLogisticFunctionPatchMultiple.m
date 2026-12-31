@@ -219,6 +219,17 @@ if method1==0 && dist1==0
     var1=sum((bestfit-data).^2)./(length(bestfit)-numparams); % last revised: 16 Oct 2022
     factor1=sqrt(var1);
 
+elseif method1==0 && dist1==2
+
+    % Use raw counts even when the least-squares objective used smoothing.
+    [factor1,dispersionInfo]=rankedBootstrapDispersion(data,bestfit,numparams,fitSettings.dispersionMethod);
+    fitResult.dispersion=dispersionInfo;
+
+    if ~isfinite(dispersionInfo.phi)
+        warning('SpatialWave:Dispersion','Rank %d has no finite %s dispersion estimate. Using Poisson noise.', ...
+            rank1,dispersionInfo.method);
+    end
+
 elseif method1==6 && dist1==6
 
     var1=sum((bestfit-data).^2)./(length(bestfit)-numparams); % last revised: 04 Oct 2024
@@ -290,6 +301,9 @@ end
 acceptedBootstrap=sum(bootstrapDiagnostics.success);
 atLower=sum(abs(Phatss-repmat(LB,M,1))<=1e-6*max(1,abs(repmat(LB,M,1))) & repmat(UB>LB,M,1),1);
 atUpper=sum(abs(Phatss-repmat(UB,M,1))<=1e-6*max(1,abs(repmat(UB,M,1))) & repmat(UB>LB,M,1),1);
+if method1==0 && dist1==2
+    bootstrapDiagnostics.dispersion=dispersionInfo;
+end
 bootstrapDiagnostics.patchCap=patchCap;
 bootstrapDiagnostics.growthModel=flag1;
 bootstrapDiagnostics.searchLB=LB;

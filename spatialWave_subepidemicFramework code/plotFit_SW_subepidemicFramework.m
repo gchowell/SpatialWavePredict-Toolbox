@@ -347,7 +347,8 @@ for rank1=topmodels1
     % <===================== Get performance metrics during calibration period================================>
     % <=========================================================================================>
 
-    [RMSECS_model1 MSECS_model1 MAECS_model1  PICS_model1 MISCS_model1]=computeforecastperformance(data1,data1,curves,curves,0);
+    calibrationPoint=spatialWavePointForecast(curves);
+    [RMSECS_model1 MSECS_model1 MAECS_model1  PICS_model1 MISCS_model1]=computeforecastperformance(data1,data1,calibrationPoint,curves,0);
 
     [WISC,WISFS]=computeWIS(data1,data1,curves,0);
 
@@ -381,7 +382,7 @@ for rank1=topmodels1
     h(1).FaceColor = [1 1 1];
     h(2).FaceColor = [0 1 1]; %cyan   [0.8 0.8 0.8] --> light gray
 
-    line1=plot(timevect,median(curves,2),'r--');
+    line1=plot(timevect,calibrationPoint,'r--');
 
     set(line1,'LineWidth',2)
 

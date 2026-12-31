@@ -260,6 +260,10 @@ for run_id=-1
         fitSettings=[]; % revision SW-5: read from the fit file below (absent in fits made before SW-2)
         bootstrapDiagnostics=[]; % revision SW-6: likewise
         load (strcat('./output/modifiedLogisticPatch-original-npatchesfixed-',num2str(npatches_fixed),'-onsetfixed-',num2str(onset_fixed),'-typedecline-',num2str(sum(typedecline2)),'-smoothing-',num2str(smoothfactor1),'-',cadfilename2,'-flag1-',num2str(flag1(1)),'-method-',num2str(method1),'-dist-',num2str(dist1),'-calibrationperiod-',num2str(calibrationperiod1),'-rank-',num2str(rankx),'.mat'))
+        if method1==0 && dist1==2 && ~isfield(bootstrapDiagnostics,'dispersion')
+            warning('SpatialWave:LegacyDispersion', ...
+                'Rank %d uses its saved legacy factor. Refit to use Pearson dispersion.',rankx);
+        end
 
         datevecfirst1=requestedFirstDate;
         datevecend1=requestedVerificationDate;
@@ -621,16 +625,17 @@ for run_id=-1
         end
 
 
-        LB1=quantile(curvesforecasts2',0.025);
+        [issuedPoint,predictiveMean,rankLimits]=spatialWavePointForecast(curvesforecasts2);
+        LB1=rankLimits(:,1)';
         LB1=(LB1>=0).*LB1;
 
-        UB1=quantile(curvesforecasts2',0.975);
+        UB1=rankLimits(:,3)';
         UB1=(UB1>=0).*UB1;
 
 
         if rank1==1 %top model
             %store forecast for best model
-            forecasts_best=[forecasts_best;[median(curvesforecasts2(end-forecastingperiod+1:end,:),2) LB1(end-forecastingperiod+1:end)' UB1(end-forecastingperiod+1:end)']];
+            forecasts_best=[forecasts_best;[issuedPoint(end-forecastingperiod+1:end) LB1(end-forecastingperiod+1:end)' UB1(end-forecastingperiod+1:end)']];
         end
 
 
@@ -652,7 +657,7 @@ for run_id=-1
 
             %line1=plot(timevect2,quantile(curvesforecasts2',0.5),'r-')
 
-            line1=plot(timevect2,median(curvesforecasts2,2),'r-');
+            line1=plot(timevect2,issuedPoint,'r-');
 
             set(line1,'LineWidth',2)
 
@@ -765,10 +770,11 @@ for run_id=-1
             % <============================== Save file with forecast ======================================>
             % <=============================================================================================>
 
-            forecastdata=[targetKeys [data1(:,2);data2] median(curvesforecasts2,2) LB1' UB1'];
+            forecastdata=[targetKeys [data1(:,2);data2] rankLimits(:,2) LB1' UB1'];
 
             T = array2table(forecastdata,'VariableNames',[keyNames {'data','median','LB','UB'}]);
-            T = addForecastMedians(T,median(curvesforecasts1,2),true);
+            T = addForecastMedians(T,median(curvesforecasts1,2),false);
+            T.predictive_mean = predictiveMean;
             writetable(T,strcat('./output/ranked(', num2str(rank1),')-',spatialWaveOutputTag(),'onsetfixed-',num2str(onset_fixed),'-typedecline-',num2str(sum(typedecline2)),'-flag1-',num2str(flag1(1)),'-method-',num2str(method1),'-dist-',num2str(dist1),'-horizon-',num2str(forecastingperiod),'-',cadtemporal,'-',caddisease,'-',datatype,'-',cadregion,'-area-',num2str(outbreakx),'-',caddate1,'.csv'))
 
 
@@ -782,10 +788,11 @@ for run_id=-1
             % <============================== Save file with forecast ======================================>
             % <=============================================================================================>
 
-            forecastdata=[targetKeys [data1(:,2);zeros(forecastingperiod,1)+NaN] median(curvesforecasts2,2) LB1' UB1'];
+            forecastdata=[targetKeys [data1(:,2);zeros(forecastingperiod,1)+NaN] rankLimits(:,2) LB1' UB1'];
 
             T = array2table(forecastdata,'VariableNames',[keyNames {'data','median','LB','UB'}]);
-            T = addForecastMedians(T,median(curvesforecasts1,2),true);
+            T = addForecastMedians(T,median(curvesforecasts1,2),false);
+            T.predictive_mean = predictiveMean;
             writetable(T,strcat('./output/ranked(', num2str(rank1),')-',spatialWaveOutputTag(),'onsetfixed-',num2str(onset_fixed),'-typedecline-',num2str(sum(typedecline2)),'-flag1-',num2str(flag1(1)),'-method-',num2str(method1),'-dist-',num2str(dist1),'-horizon-',num2str(forecastingperiod),'-',cadtemporal,'-',caddisease,'-',datatype,'-',cadregion,'-area-',num2str(outbreakx),'-',caddate1,'.csv'))
 
 
@@ -799,7 +806,7 @@ for run_id=-1
 
         if getperformance
 
-            [RMSECS_model1 MSECS_model1 MAECS_model1  PICS_model1 MISCS_model1 RMSEFS_model1 MSEFS_model1 MAEFS_model1 PIFS_model1 MISFS_model1]=computeforecastperformance(data1,datalatest2,curvesforecasts1,curvesforecasts2,forecastingperiod);
+            [RMSECS_model1 MSECS_model1 MAECS_model1  PICS_model1 MISCS_model1 RMSEFS_model1 MSEFS_model1 MAEFS_model1 PIFS_model1 MISFS_model1]=computeforecastperformance(data1,datalatest2,issuedPoint,curvesforecasts2,forecastingperiod);
 
             [WISC,WISFS,~,quantilesfModel,wisAtModel]=computeWIS(data1,datalatest2,curvesforecasts2,forecastingperiod);
             if forecastingperiod>0 % revision SW-8
@@ -812,7 +819,7 @@ for run_id=-1
             % Revision SW-3: the forecast scores of every horizon
             if forecastingperiod>0
                 scoreRows = size(data1,1)+(1:forecastingperiod);
-                modelSteps = pointCoverageAtLead(quantilesf,datalatest2(scoreRows,2),median(curvesforecasts1(scoreRows,:),2));
+                modelSteps = pointCoverageAtLead(quantilesf,datalatest2(scoreRows,2),issuedPoint(scoreRows));
                 scoresByHorizon=[scoresByHorizon;[rankx+zeros(forecastingperiod,1) MAEFS_model1(:,1) MAEFS_model1(:,2) MSEFS_model1(:,2) PIFS_model1(:,2) WISFS(:,2) wisAtModel modelSteps]]; %#ok<AGROW>
             end
 

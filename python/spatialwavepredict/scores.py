@@ -233,7 +233,9 @@ def computeforecastperformance(
 
     Port of ``computeforecastperformance.m``.
 
-    ``curvesforecasts1``  model trajectories (their median is the point forecast)
+    ``curvesforecasts1``  issued point vector (nonnegative predictive median
+                          in the forecast runners). For a matrix, the median
+                          across columns is used for backward compatibility.
     ``curvesforecasts2``  predictive curves (trajectory plus noise), for the
                           95% prediction interval
     ``weights1``, ``weights2``  optional weight per column (ensembles)

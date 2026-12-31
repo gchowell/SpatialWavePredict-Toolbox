@@ -301,30 +301,15 @@ for run_id=-1
         [npatches onset_thr]
         
         
-        if (method1==0 & dist1==2)  % calculate the overdispersion factor
-            
-            %     [coef,ns]=getMeanVarLinear(data,totinc,6);
-            %
-            %     if coef>0
-            %         factor1=coef;
-            %     else
-            
-            
-            % estimate dispersion in data
-            binsize1=7;
-            
-            %[ratios,~]=getMeanVarianceRatio(smooth(data,smoothfactor1),binsize1,2);
-            [ratios,~]=getMeanVarianceRatio(data,binsize1,2);
-            
-            index1=find(ratios(:,1)>0);
-            
-            factor1=mean(ratios(index1,1));
-            
-            factor1
-            
+        if method1==0 && dist1==2
+            % Show the factor used to generate this rank's bootstrap draws.
+            if isfield(acceptedFit,'dispersion')
+                factor1=acceptedFit.dispersion.factor1;
+            else
+                factor1=rankedBootstrapDispersion(data,bestfit,1,'legacy');
+            end
         end
-        
-        
+
         'ABC estimates:'
         '[npatches onset_thr]'
         

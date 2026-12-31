@@ -32,6 +32,11 @@ function S = spatialWaveFitSettings()
 %         smoothfactor1 then only shapes the grid of onset thresholds.
 %         false: they are fitted to the moving average, as before.
 %
+%   BOOTSTRAP NOISE (method1=0, dist1=2)
+%     dispersionMethod  'pearson' estimates dispersion from the raw counts
+%         around each accepted fit. 'legacy' uses seven-point variance to
+%         mean ratios. Undefined estimates and values <= 1 use Poisson.
+%
 %   OPTIMIZER (fitSpatialWaveModel.m)
 %     optimOptions      struct of fmincon option name/value pairs applied on
 %                       top of the defaults (sqp, StepTolerance 1e-10,
@@ -145,7 +150,7 @@ S = struct( ...
     'rLB',[],'rUB',[],'pLB',[],'pUB',[],'aLB',[],'aUB',[],'KLB',[],'KUB',[],'qLB',[],'qUB',[], ...
     'rUpperBoundFactor',10, ...
     'rBoundsByKernel',true,'rRateBounds',[1e-3 10],'legacyBounds',false, ...
-    'countLikelihoodOnRawData',true, ...
+    'countLikelihoodOnRawData',true,'dispersionMethod','pearson', ...
     'optimOptions',struct(), ...
     'fitMaxAttempts',3, ...
     'useParallel',false, ...
@@ -186,6 +191,12 @@ if exist('options_fit_settings_sw','file')==2
 end
 
 % ---- validation -------------------------------------------------------------
+v = S.dispersionMethod;
+if isstring(v) && isscalar(v), v = char(v); end
+if ~(ischar(v) && isrow(v) && any(strcmp(v,{'pearson','legacy'})))
+    error('SpatialWave:FitSettings','Setting dispersionMethod must be ''pearson'' or ''legacy''.');
+end
+S.dispersionMethod = v;
 flags = {'logScaleR','logScaleK','logScaleAlpha','countLikelihoodOnRawData','useParallel','polish','continuationStart','rBoundsByKernel','legacyBounds', ...
     'adaptiveThreshold','plotThresholdSensitivity','checkPatchLimit'};
 for k = 1:numel(flags)

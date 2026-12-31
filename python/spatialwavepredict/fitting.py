@@ -34,7 +34,7 @@ from .errors import SpatialWaveError, spatialWaveWarning
 from .identifiability import spatialWaveIdentifiability, spatialWavePrintPII, spatialWaveStructuralDiagnostics
 from .likelihood import getSpatialWaveObjective, spatialWaveObjective
 from .model import simulateSpatialWave, spatialWaveOdeOptions, spatialWavePatchCap
-from .noise import AddPoissonError, getMeanVarianceRatio
+from .noise import AddPoissonError, _bootstrap_dispersion
 from .patch_diagnostic import spatialWavePatchDiagnostic
 from .search import (
     _map_toU,
@@ -1078,12 +1078,8 @@ def fittingModifiedLogisticFunctionPatchABC(
         ax.set_ylabel("Incidence")
         ax.set_title("best fit")
 
-    # overdispersion estimate if needed
-    if method1 == 0 and dist1 == 2:
-        binsize1 = 7
-        ratios, _ = getMeanVarianceRatio(data, binsize1, 2)
-        index2 = ratios[:, 0] > 0
-        factor1 = float(np.mean(ratios[index2, 0])) if np.any(index2) else math.nan
+    # For least squares with dist1=2 the factor is specific to each
+    # accepted rank. Leave it unset until the bootstrap stage.
 
     if verbose:
         print(
@@ -1398,9 +1394,8 @@ def fittingModifiedLogisticFunctionPatchMultiple(
     rank1 : row of the ranking to bootstrap (ONE-BASED: 1 is the best model)
     method1, dist1, npatches_fixed, onset_fixed, smoothfactor1 : the settings
         MATLAB reads from global variables
-    factor1 : variance-to-mean factor for ``method1 = 0`` with ``dist1 = 2``
-        (estimated by the driver); for the other error structures it is
-        computed here
+    factor1 : retained for compatibility. Least squares with ``dist1=2``
+        computes its own factor for this rank using ``dispersionMethod``.
 
     Returns
     -------
@@ -1547,7 +1542,18 @@ def fittingModifiedLogisticFunctionPatchMultiple(
                 rank1, patchCap, patchCap + 1, diagnostic.nextOnset, diagnostic.delay, timevect[-1],
             )
 
-    if method1 == 0 and dist1 == 0:  # normal distribution of the error structure
+    dispersion = None
+    if method1 == 0 and dist1 == 2:
+        dispersion = _bootstrap_dispersion(data, bestfit, numparams - 1, fitSettings.dispersionMethod)
+        factor1 = dispersion.factor1
+        fitResult.dispersion = dispersion
+        if not math.isfinite(dispersion.phi):
+            spatialWaveWarning(
+                "SpatialWave:Dispersion",
+                "Rank %d has no finite %s dispersion estimate. Using Poisson noise for this rank.",
+                rank1, dispersion.method,
+            )
+    elif method1 == 0 and dist1 == 0:  # normal distribution of the error structure
         var1 = np.sum((bestfit - data) ** 2) / (bestfit.size - numparams)
         factor1 = float(np.sqrt(var1))
     elif method1 == 6 and dist1 == 6:
@@ -1617,6 +1623,8 @@ def fittingModifiedLogisticFunctionPatchMultiple(
     free = UB > LB
     atLower = np.sum((np.abs(Phatss - LB) <= 1e-6 * np.maximum(1, np.abs(LB))) & free, axis=0)
     atUpper = np.sum((np.abs(Phatss - UB) <= 1e-6 * np.maximum(1, np.abs(UB))) & free, axis=0)
+    if dispersion is not None:
+        bootstrapDiagnostics.dispersion = dispersion
     bootstrapDiagnostics.patchCap = patchCap
     bootstrapDiagnostics.growthModel = flag1
     bootstrapDiagnostics.searchLB = LB

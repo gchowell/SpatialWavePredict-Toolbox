@@ -215,6 +215,7 @@ def plotFit_SW_subepidemicFramework(
                 components[j].append(patchIncidence[:, j])
             fittedcurves[:, realization] = totinc
 
+        calibration_point = _clip0(quantile(curves, 0.5, axis=1))
         LB1 = _clip0(quantile(curves, 0.025, axis=1))
         UB1 = _clip0(quantile(curves, 0.975, axis=1))
         resid1 = bestfit - data1[:, 1]
@@ -240,7 +241,7 @@ def plotFit_SW_subepidemicFramework(
 
             ax = fig.add_subplot(2, 4, 5)
             plot_curves(ax, timevect, curves, "c")
-            ax.plot(timevect, np.median(curves, axis=1), "r--", linewidth=2)
+            ax.plot(timevect, calibration_point, "r--", linewidth=2)
             ax.plot(timevect, LB1, "r--", linewidth=2)
             ax.plot(timevect, UB1, "r--", linewidth=2)
             ax.plot(timevect, data1[:, 1], "ko", markerfacecolor="none", markeredgewidth=1.5)
@@ -275,7 +276,7 @@ def plotFit_SW_subepidemicFramework(
         # <========================================================================================>
         # <=========================== Calibration performance ====================================>
         # <========================================================================================>
-        r = computeforecastperformance(data1, data1, curves, curves, 0)
+        r = computeforecastperformance(data1, data1, calibration_point, curves, 0)
         WISC, _, _, _ = computeWIS(data1, data1, curves, 0)
         MSES.append(r[1])
         MAES.append(r[2])

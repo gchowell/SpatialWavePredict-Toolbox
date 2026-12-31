@@ -33,7 +33,8 @@ notCompared = {'useParallel','baselineWindow','PIIscale','notIdentifiedRatio','w
 % Settings added after revision SW-2 that change the fit, with the value that
 % reproduces a fit made before they existed.
 addedLater = struct('weekdayAdjustment',false,'rBoundsByKernel',false, ...
-    'adaptiveThreshold',false,'checkPatchLimit',false,'legacyBounds',true);
+    'adaptiveThreshold',false,'checkPatchLimit',false,'legacyBounds',true, ...
+    'dispersionMethod','legacy');
 differences = {};
 if ~(isstruct(saved) && isfield(saved,'fitRevision') && isfield(saved,'fitSettings') && isstruct(saved.fitSettings))
     same = false;

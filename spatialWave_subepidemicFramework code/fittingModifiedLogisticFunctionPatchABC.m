@@ -383,13 +383,8 @@ if showPlot
     title('best fit'); [npatches onset_thr];
 end
 
-% overdispersion estimate if needed
-if (method1==0 && dist1==2)
-    binsize1=7;
-    [ratios,~]=getMeanVarianceRatio(data,binsize1,2);
-    index1=find(ratios(:,1)>0);
-    factor1=mean(ratios(index1,1));
-end
+% The accepted rank determines the noise factor in the bootstrap wrapper.
+if method1==0 && dist1==2, factor1=[]; end
 
 'ABC estimates:'
 '[npatches onset_thr typedecline1]'

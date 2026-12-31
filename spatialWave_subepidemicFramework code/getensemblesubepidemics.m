@@ -102,13 +102,14 @@ ensWeights2=ensWeights2/sum(ensWeights2);
 
 % Median and 95% limits of the ensemble. They are computed here, not in the
 % plot section, because the forecast files below need them with or without plots.
-ensLimits=spatialWaveWeightedQuantile(curvesforecasts2,[0.025 0.5 0.975],ensWeights2);
+[issuedPoint,predictiveMean,ensLimits]=spatialWavePointForecast(curvesforecasts2,ensWeights2);
 ensMedian=ensLimits(:,2);
 
 LB1=ensLimits(:,1)';
 LB1=(LB1>=0).*LB1;
 
 UB1=ensLimits(:,3)';
+UB1=(UB1>=0).*UB1;
 
 % Dates of the calibration and forecast periods. They are also computed here
 % because the forecast files below need them with or without plots.
@@ -126,7 +127,7 @@ datenumEnd=datenum(wave(4:6));
 dates1=datestr(datenumIni:DT:datenumEnd,'mm-dd');
 
 % store forecast curves
-forecast1=[ensMedian ensLimits(:,3) ensLimits(:,1)];
+forecast1=[issuedPoint UB1' LB1'];
 
 modelMedian = spatialWaveWeightedQuantile(curvesforecasts1,0.5,ensWeights1);
 pointForecast = [];
@@ -136,7 +137,7 @@ nSnapshot = spatialWaveSnapshotRows(datevecfirst1,DT,caddate1,timelags+size(data
     end
     if nargout >= 16 && getperformance && forecastingperiod>0
     rows = size(data1,1)+(1:forecastingperiod);
-    pointForecast = modelMedian(rows);
+    pointForecast = issuedPoint(rows);
 end
 [quantilesc,quantilesf]=computeQuantiles(data1,curvesforecasts2,forecastingperiod,ensWeights2);
 
@@ -181,7 +182,7 @@ if printscreen1
 
     %line1=plot(timevect2,quantile(curvesforecasts2',0.5),'r-')
 
-    line1=plot(timevect2,ensMedian,'r-');
+    line1=plot(timevect2,issuedPoint,'r-');
 
     set(line1,'LineWidth',2)
 
@@ -344,7 +345,8 @@ if getperformance
     forecastdata=[targetKeys [data1(:,2);data2] ensMedian LB1' UB1'];
 
     T = array2table(forecastdata,'VariableNames',[keyNames {'data','median','LB','UB'}]);
-    T = addForecastMedians(T,modelMedian,true);
+    T = addForecastMedians(T,modelMedian,false);
+    T.predictive_mean = predictiveMean;
 
     writetable(T,strcat('./output/Ensemble(',num2str(topmodels1(end)),')-',spatialWaveOutputTag(),'onsetfixed-',num2str(onset_fixed),'-typedecline-',num2str(sum(typedecline2)),'-flag1-',num2str(flag1(1)),'-method-',num2str(method1),'-dist-',num2str(dist1),'-horizon-',num2str(forecastingperiod),'-weight_type-',num2str(weight_type1),'-',cadtemporal,'-',caddisease,'-',datatype,'-',cadregion,'-area-',num2str(outbreakx),'-',caddate1,'.csv'))
 
@@ -353,7 +355,7 @@ if getperformance
 
     %%  compute performance metrics
 
-    [RMSECS_model1 MSECS_model1 MAECS_model1  PICS_model1 MISCS_model1 RMSEFS_model1 MSEFS_model1 MAEFS_model1 PIFS_model1 MISFS_model1]=computeforecastperformance(data1,datalatest2,curvesforecasts1,curvesforecasts2,forecastingperiod,ensWeights1,ensWeights2);
+    [RMSECS_model1 MSECS_model1 MAECS_model1  PICS_model1 MISCS_model1 RMSEFS_model1 MSEFS_model1 MAEFS_model1 PIFS_model1 MISFS_model1]=computeforecastperformance(data1,datalatest2,issuedPoint,curvesforecasts2,forecastingperiod,[],ensWeights2);
 
     [WISC,WISFS]=computeWIS(data1,datalatest2,curvesforecasts2,forecastingperiod,ensWeights2);
 
@@ -371,7 +373,8 @@ else
     forecastdata=[targetKeys [data1(:,2);zeros(forecastingperiod,1)+NaN] ensMedian LB1' UB1'];
 
     T = array2table(forecastdata,'VariableNames',[keyNames {'data','median','LB','UB'}]);
-    T = addForecastMedians(T,modelMedian,true);
+    T = addForecastMedians(T,modelMedian,false);
+    T.predictive_mean = predictiveMean;
 
     writetable(T,strcat('./output/Ensemble(',num2str(topmodels1(end)),')-',spatialWaveOutputTag(),'onsetfixed-',num2str(onset_fixed),'-typedecline-',num2str(sum(typedecline2)),'-flag1-',num2str(flag1(1)),'-method-',num2str(method1),'-dist-',num2str(dist1),'-horizon-',num2str(forecastingperiod),'-weight_type-',num2str(weight_type1),'-',cadtemporal,'-',caddisease,'-',datatype,'-',cadregion,'-area-',num2str(outbreakx),'-',caddate1,'.csv'))
 

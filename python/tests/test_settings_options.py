@@ -25,7 +25,7 @@ def test_built_in_defaults_and_shipped_settings():
     assert (S.notIdentifiedRatio, S.weaklyIdentifiedPII, S.tradeoffCorrelation) == (0.5, 1, 0.9)
     assert (S.modelErrorIntervals, S.modelErrorWindow, S.modelErrorMinErrors, S.modelErrorMaxScale) == (False, 3, 10, 20)
     assert S.rBoundsByKernel is True and S.rRateBounds == (1e-3, 10)
-    assert S.legacyBounds is False and len(S) == 47
+    assert S.legacyBounds is False and len(S) == 48
     assert not S.adaptiveThreshold and not S.plotThresholdSensitivity and S.checkPatchLimit
     assert (S.refineMaxMinima, S.refineMaxRounds, S.refineAICcTol, S.refineOnsetTol) == (3, 10, .01, .1)
     # with nothing passed, the settings of options_fit_settings_sw apply, as the shipped MATLAB file does
@@ -33,7 +33,7 @@ def test_built_in_defaults_and_shipped_settings():
     assert shipped.modelErrorIntervals and not shipped.weekdayAdjustment and not shipped.useParallel
     assert sw.options_fit_settings_sw() == dict(useParallel=False, weekdayAdjustment=False, modelErrorIntervals=True)
     assert sw.options_fit_settings_sw_example() == {}
-    assert sw.spatialWaveFitRevision() == "SW-19"
+    assert sw.spatialWaveFitRevision() == "SW-20"
 
 
 def test_overrides_from_a_dict_or_a_function():
@@ -67,7 +67,7 @@ def test_invalid_fit_settings_are_refused(override):
 
 
 def test_fit_signature_compares_only_what_shapes_a_fit():
-    saved = dict(fitRevision="SW-19", fitSettings=dict(sw.spatialWaveFitSettings()))
+    saved = dict(fitRevision="SW-20", fitSettings=dict(sw.spatialWaveFitSettings()))
     assert sw.spatialWaveFitSignature(saved) == (True, [])
     assert not sw.spatialWaveFitSignature(dict(saved, fitRevision="SW-18"))[0]
     assert not sw.spatialWaveFitSignature(saved, dict(legacyBounds=True))[0]
@@ -82,15 +82,15 @@ def test_fit_signature_compares_only_what_shapes_a_fit():
     assert not same and why == ["setting KUB was zeros(0,0), now 5000000", "setting thresholdLowPoints was 6, now 0"]
     # a fit of an earlier fit revision holds the earlier AICc and is out of date
     same, why = sw.spatialWaveFitSignature(dict(saved, fitRevision="SW-2"))
-    assert not same and why == ["fit revision SW-2, now SW-19"]
+    assert not same and why == ["fit revision SW-2, now SW-20"]
     same, why = sw.spatialWaveFitSignature(dict(M=300))
     assert not same and "does not record its revision" in why[0]
     assert not sw.spatialWaveFitSignature(None)[0]
     # a fit saved before the day-of-week setting existed counts as made without it
     older = dict(saved["fitSettings"])
     del older["weekdayAdjustment"]
-    assert sw.spatialWaveFitSignature(dict(fitRevision="SW-19", fitSettings=older))[0]
-    same, why = sw.spatialWaveFitSignature(dict(fitRevision="SW-19", fitSettings=older), dict(weekdayAdjustment=True))
+    assert sw.spatialWaveFitSignature(dict(fitRevision="SW-20", fitSettings=older))[0]
+    same, why = sw.spatialWaveFitSignature(dict(fitRevision="SW-20", fitSettings=older), dict(weekdayAdjustment=True))
     assert not same and why == ["setting weekdayAdjustment was false, now true"]
 
 
@@ -98,7 +98,7 @@ def test_fit_settings_survive_storage_in_a_mat_file(tmp_path):
     settings = sw.spatialWaveFitSettings(dict(KUB=5e6, rngSeed=None, optimOptions=dict(FunctionTolerance=1e-8),
                                               PIIscale=[1, 0, np.nan, 1, 0, np.nan, np.nan]))  # fmt: skip
     path = str(tmp_path / "s.mat")
-    save_mat(path, dict(fitSettings=dict(settings), fitSettingsJSON=to_json(dict(settings)), fitRevision="SW-19"))
+    save_mat(path, dict(fitSettings=dict(settings), fitSettingsJSON=to_json(dict(settings)), fitRevision="SW-20"))
     raw = load_mat(path)
     exact = from_json(raw.fitSettingsJSON)
     assert sw.spatialWaveFitSignature(dict(fitRevision=raw.fitRevision, fitSettings=exact), settings) == (True, [])
@@ -314,3 +314,23 @@ def test_weekday_factors_are_estimated_only_when_they_can_be():
     with pytest.raises(SpatialWaveError) as e:
         sw.spatialWaveWeekdayFactors([1.0, np.nan] * 12, ON)
     assert identifier_of(e) == "SpatialWave:Weekday"
+
+
+def test_empirical_dispersion_by_rank():
+    from spatialwavepredict.noise import _bootstrap_dispersion
+
+    settings = sw.spatialWaveFitSettings
+    assert settings({}).dispersionMethod == "pearson"
+    assert settings(dict(dispersionMethod="legacy")).dispersionMethod == "legacy"
+    with pytest.raises(SpatialWaveError, match="dispersionMethod"):
+        settings(dict(dispersionMethod="typo"))
+    y, mu = [8, 1, 4, 8, 10], [8, .1, 1, 4, 10]
+    first = _bootstrap_dispersion(y, mu, 1, "pearson")
+    assert first.nUsed == 3 and first.dof == 2 and first.excludedSmallMean == 1
+    assert first.phi == first.factor1 == 6.5 and not first.poissonFallback
+    second = _bootstrap_dispersion(y, y, 1, "pearson")
+    assert second.poissonFallback and second.factor1 == 1 and second.phi == 0
+    short = _bootstrap_dispersion(y, mu, 3, "pearson")
+    assert short.poissonFallback and short.factor1 == 1 and np.isnan(short.phi)
+    legacy = _bootstrap_dispersion(np.arange(1, 9), np.arange(1, 9), 0, "legacy")
+    assert legacy.factor1 == pytest.approx(7 / 6)
