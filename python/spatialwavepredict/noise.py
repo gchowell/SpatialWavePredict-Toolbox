@@ -10,6 +10,7 @@ import math
 import numpy as np
 
 from .errors import SpatialWaveError, spatialWaveWarning
+from .model import spatialWaveIncidence
 from .utils import get_rng, mat2str
 
 
@@ -56,14 +57,15 @@ def AddPoissonError(yi, M, dist1, factor1=None, d=None, rng=None):
     ``curves``, ``len(yi)``-by-``M``. Its first row is ``yi[0]`` in every
     column: the first observation is not perturbed. Row ``t+1`` is drawn
     around the increment ``yi[t+1] - yi[t]``. A zero expected count gives 0;
-    zero overdispersion gives the Poisson limit; where the cumulative curve
-    decreases the expected count is taken as 0. The result never contains NaN
-    or Inf.
+    zero overdispersion gives the Poisson limit. Small numerical dips on a
+    plateau are corrected and larger decreases raise InvalidTrajectory.
     """
     rng = get_rng(rng)
     if d is None or (np.ndim(d) > 0 and np.size(d) == 0):
         d = 1
     try:
+        if np.iscomplexobj(yi):
+            raise ValueError
         yi = np.asarray(yi, dtype=float)
         ok = yi.size > 0 and (yi.ndim <= 1 or (yi.ndim == 2 and 1 in yi.shape)) and bool(np.all(np.isfinite(yi)))
     except (TypeError, ValueError):
@@ -97,19 +99,8 @@ def AddPoissonError(yi, M, dist1, factor1=None, d=None, rng=None):
         )
         factor1 = 1.0
 
-    mu = np.diff(yi)
-    if dist1 in (1, 2, 3, 4, 5):
-        # Count means cannot be negative: a decreasing stretch has expected count 0.
-        # ODE noise on a flat curve is passed over; a real decrease is reported.
-        tolerance = 1e-6 * max(1.0, float(np.max(np.abs(yi))))
-        if np.any(mu < -tolerance):
-            spatialWaveWarning(
-                "SpatialWave:DecreasingCurve",
-                "The cumulative model curve decreases at %d of %d steps (largest drop %g). "
-                "The expected count is taken as 0 there.",
-                int(np.sum(mu < -tolerance)), mu.size, float(np.max(-mu)),
-            )  # fmt: skip
-        mu = np.maximum(mu, 0)
+    # Use the same monotone curve as fitting, for every error distribution.
+    mu = spatialWaveIncidence(yi, 1)[0][1:]
 
     curves = np.zeros((yi.size, M))
     curves[0, :] = yi[0]

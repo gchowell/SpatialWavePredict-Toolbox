@@ -14,19 +14,15 @@ function S = spatialWaveFitSettings()
 %         binomial alpha are searched on a log scale. The bounds do not
 %         change; only the coordinates the optimizer and the start points
 %         work in.
-%     rLB, rUB, pLB, pUB, aLB, aUB, KLB, KUB, qLB, qUB   [] = the earlier
-%         bound (getSpatialWaveBounds.m); a number replaces it. A lower bound
+%     rLB, rUB, pLB, pUB, aLB, aUB, KLB, KUB, qLB, qUB   [] = the default
+%         bound (spatialWaveSearchSpace.m); a number replaces it. A lower bound
 %         equal to its upper bound fixes the parameter.
-%     rUpperBoundFactor   10: the upper bound of r is at least 10 times the
-%         largest count of the calibration series. 0: the earlier bound alone.
-%     rBoundsByKernel   true: the logistic and Richards models, whose r is a
-%         rate per time step (p = 1), take the bounds of r from rRateBounds
-%         instead of the counts: both ends for the logistic model, the lower
-%         end for Richards (r trades off against a as a -> 0). The
-%         count-scaled lower bound is 100 per step for a window that starts
-%         near 20000 cases. false: the count-scaled bounds for every model,
-%         as before. The Gompertz interval (1e-4 to 1e3) is not affected.
-%         (Revision SW-11.)
+%     legacyBounds   false by default. Set true for SW-17 bounds subject to K feasibility.
+%     rUpperBoundFactor   10: scale the upper limit by the peak count in
+%         addition to the first two counts. Zero disables the peak term.
+%     rBoundsByKernel   true applies the rate interval to logistic and
+%         Gompertz and its lower endpoint to Richards. Under legacy bounds
+%         Gompertz retains its SW-17 interval.
 %     rRateBounds       [1e-3 10]: [lower upper] rate per time step, with
 %         0 < lower <= upper. rLB and rUB still take precedence.
 %
@@ -148,7 +144,7 @@ S = struct( ...
     'logScaleR',true,'logScaleK',true,'logScaleAlpha',true, ...
     'rLB',[],'rUB',[],'pLB',[],'pUB',[],'aLB',[],'aUB',[],'KLB',[],'KUB',[],'qLB',[],'qUB',[], ...
     'rUpperBoundFactor',10, ...
-    'rBoundsByKernel',true,'rRateBounds',[1e-3 10], ...
+    'rBoundsByKernel',true,'rRateBounds',[1e-3 10],'legacyBounds',false, ...
     'countLikelihoodOnRawData',true, ...
     'optimOptions',struct(), ...
     'fitMaxAttempts',3, ...
@@ -190,7 +186,7 @@ if exist('options_fit_settings_sw','file')==2
 end
 
 % ---- validation -------------------------------------------------------------
-flags = {'logScaleR','logScaleK','logScaleAlpha','countLikelihoodOnRawData','useParallel','polish','continuationStart','rBoundsByKernel', ...
+flags = {'logScaleR','logScaleK','logScaleAlpha','countLikelihoodOnRawData','useParallel','polish','continuationStart','rBoundsByKernel','legacyBounds', ...
     'adaptiveThreshold','plotThresholdSensitivity','checkPatchLimit'};
 for k = 1:numel(flags)
     v = S.(flags{k});

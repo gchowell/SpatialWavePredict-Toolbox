@@ -132,7 +132,11 @@ end
 % the start points are the same for every candidate. Rows of starts_base are
 % in original units; the Latin hypercube is drawn in unit coordinates, so r,
 % K and alpha are sampled log-uniformly.
-[LB,UB,isLog,z0]=spatialWaveSearchSpace(data,flag1,method1,fitSettings);
+% Keep the joint box wide enough for the largest synchronous candidate.
+% The simulator checks every active capacity against its own initial state.
+initialSeed=I0;
+if onset_fixed==1, initialSeed=I0/npatches_fixed; end
+[LB,UB,isLog,z0]=spatialWaveSearchSpace(data,flag1,method1,fitSettings,initialSeed);
 P0=z0; % earlier name of the seed, kept in the saved workspace
 unitMap=spatialWaveUnitMap('make',struct('z0',z0,'LB',LB,'UB',UB,'isLog',isLog));
 nStarts=max(0,floor(numstartpoints));

@@ -13,7 +13,8 @@ to the drivers::
 
 The rules of ``options.m`` are applied whenever an object is made or changed:
 ``dist1`` follows ``method1`` for the methods that leave no choice (1, 3, 4,
-5 and 6), and ``topmodelsx`` is 1 when ``npatches_fixed`` is 1.
+and 5). Method 6 defaults to Laplace draws and accepts Poisson draws.
+``topmodelsx`` is 1 when ``npatches_fixed`` is 1.
 """
 
 from __future__ import annotations
@@ -54,7 +55,8 @@ class Options:
       ``dist1``    error structure of the bootstrap data and the forecast
                    noise: 0 normal, 1 Poisson, 2 negative binomial with
                    VAR = factor*mean, 3/4/5 as the methods, 6 Laplace. Set
-                   automatically for methods 1, 3, 4, 5 and 6.
+                   automatically for methods 1, 3, 4 and 5. Method 6 uses
+                   Laplace draws unless dist1=1 requests Poisson.
       ``numstartpoints``  start points of the multi-start search
       ``B``               bootstrap realizations
     Model
@@ -93,10 +95,12 @@ class Options:
         self._apply_rules()
 
     def _apply_rules(self):
-        # dist1 follows method1 where the method leaves no choice
-        # (spatialWaveErrorStructure reports a pair that cannot run)
+        # Methods 0 and 2 retain the requested distribution for validation
+        # by the driver. Resolve all other choices with the same rule it uses.
         if self.method1 in (1, 3, 4, 5, 6) and not isinstance(self.method1, bool):
-            self.dist1 = self.method1
+            from .aicc import spatialWaveErrorStructure
+
+            self.dist1 = spatialWaveErrorStructure(self.method1, self.dist1)
         # Adjust number of top models if a single subepidemic is used
         if self.npatches_fixed == 1:
             self.topmodelsx = 1

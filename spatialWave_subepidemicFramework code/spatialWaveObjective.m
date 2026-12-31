@@ -28,8 +28,8 @@ function [value,detail] = spatialWaveObjective(z,context)
 %            componentCurves (cumulative counts by component).
 %
 %   A parameter vector is INVALID (detail.success = false, value = 1e10)
-%   when the simulation fails, the curve is identically zero, or the
-%   objective is not a finite real number.
+%   when the simulation fails, a wholly zero curve contradicts a positive
+%   initial observation, or the objective is not a finite real number.
 %
 %   Because everything the objective needs is in CONTEXT, a handle to it can
 %   be sent to the workers of a parallel pool. The earlier objective read
@@ -62,8 +62,8 @@ try
     if isfield(context,'weekdayFactor') && ~isempty(context.weekdayFactor)
         yfit = yfit(:).*context.weekdayFactor(:);
     end
-    if sum(yfit)==0
-        detail.message = 'The fitted curve is identically zero.';
+    if context.ydata(1)>0 && all(yfit==0)
+        detail.message = 'The fitted curve is identically zero despite a positive initial observation.';
         warning(odeWarning);
         return
     end

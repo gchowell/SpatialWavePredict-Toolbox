@@ -18,18 +18,20 @@ U = struct();
 % One MultiStart pass per candidate, and no polish:
 % U.fitMaxAttempts = 1;  U.polish = false;
 
-% ---- bounds (empty or absent = the earlier bound, see spatialWaveSearchSpace.m)
-% Size of the first sub-epidemic between 20 and 5 million:
+% ---- bounds (empty or absent = the default bound, see spatialWaveSearchSpace.m)
+% Cap the first sub-epidemic at 5 million:
 % U.KUB = 5e6;
 %
 % Fix p at 1 (lower bound = upper bound):
 % U.pLB = 1;  U.pUB = 1;
 %
-% The earlier upper bound of r, 5 times the larger of the first two
-% observations, without the floor of 10 times the largest count:
+% Use the SW-17 limits, subject to active capacity checks:
+% U.legacyBounds = true;
+%
+% Disable the peak term in the count-based upper limit on r:
 % U.rUpperBoundFactor = 0;
 %
-% Logistic and Richards (p = 1): r is a rate per time step and its bounds come
+% Logistic, Gompertz and Richards (p = 1) use a rate per time step
 % from rRateBounds, default [1e-3 10] (Richards: lower end only). Another rate
 % interval, or the count-scaled bounds of the other models:
 % U.rRateBounds = [1e-4 20];

@@ -92,6 +92,27 @@ def test_incidence_removes_the_seeds_of_later_sub_epidemics_once():
     assert identifier_of(e) == "SpatialWave:InvalidOnsetMode"
 
 
+def test_tiny_plateau_dips_cannot_create_rebound_cases():
+    x = np.array([[5, 1], [10, 3], [10 - 5e-8, 3], [10, 4], [12, 7]])
+    total, patch = sw.spatialWaveIncidence(x, 0)
+    assert patch.tolist() == [[5, 0], [5, 2], [0, 0], [0, 1], [2, 3]]
+    assert total.tolist() == [5, 7, 0, 1, 5]
+    # At very small states, the absolute tolerance still applies.
+    tiny = sw.spatialWaveIncidence([1e-6, 1e-6 - 5e-11, 1e-6], 1)[0]
+    assert tiny.tolist() == [1e-6, 0, 0]
+
+
+@pytest.mark.parametrize("states", [
+    [1, np.nan], [1, np.inf], [1, 2 + 1j], [-1, 2], [[1, 0.5], [2, 1]],
+    [10, 10 - 6e-8, 10 - 12e-8],  # each step small, total decline excessive
+    [[1e9, 1], [1e9 + 1, 1 - 1e-6]],  # small patch falls while total rises
+])
+def test_bad_patch_trajectories_are_rejected(states):
+    with pytest.raises(SpatialWaveError) as exc:
+        sw.spatialWaveIncidence(states, 0)
+    assert identifier_of(exc) == "SpatialWave:InvalidTrajectory"
+
+
 def test_sizes_decline_exponentially_or_as_a_power_law():
     assert np.allclose(sw.spatialWaveSizes(1000, 0.5, 4, 1), 1000 * np.exp(-0.5 * np.arange(4)))
     assert np.allclose(sw.spatialWaveSizes(1000, 0.5, 4, 2), 1000 * np.arange(1, 5) ** -0.5)
@@ -304,6 +325,43 @@ def test_a_wave_stops_when_a_sub_epidemic_cannot_reach_the_threshold():
     assert act.nActive == n == 5 and np.sum(x[-1, :n]) == pytest.approx(Ktot, rel=1e-6)
 
 
+@pytest.mark.parametrize("flag", [1, 2, 3, 4, 5])
+def test_active_capacity_must_exceed_the_seed(flag):
+    for capacity in (4.5, 5.0):
+        with pytest.raises(SpatialWaveError) as exc:
+            sw.simulateSpatialWave([0, 1], 5, 1, 0, 0, flag, 1, 0.3, 1, 1, capacity, 0)
+        assert identifier_of(exc) == "SpatialWave:InvalidTrajectory"
+    # In synchronous mode I0 is split across patches, and every size is checked.
+    valid = sw.simulateSpatialWave([0, 1], 6, 2, 1, 0, flag, 1, 0.3, 1, 1, 4, 0)
+    assert valid[4].nActive == 2 and valid[2][0] == 6
+    with pytest.raises(SpatialWaveError) as exc:
+        sw.simulateSpatialWave([0, 1], 6, 2, 1, 0, flag, 1, 0.3, 1, 1, 4, 1)
+    assert identifier_of(exc) == "SpatialWave:InvalidTrajectory"
+
+
+def test_dormant_capacity_is_checked_only_when_activated():
+    # K2 = 10 exp(-3) < 1. The first logistic reaches 5 at log(4)/0.5.
+    args = (2, 2, 0, 5, 3, 1, 0.5, 1, 1, 10, 3)
+    short = sw.simulateSpatialWave([0, 1, 2], *args)
+    assert short[4].nActive == 1 and np.all(short[3][:, 1] == 0)
+    with pytest.raises(SpatialWaveError) as exc:
+        sw.simulateSpatialWave([0, 1, 2, 3], *args)
+    assert identifier_of(exc) == "SpatialWave:InvalidTrajectory"
+    # The GGM has no capacity constraint, including at a later onset.
+    unbounded = sw.simulateSpatialWave([0, 1, 2, 3], 2, 2, 0, 5, 0, 1, 0.5, 1, 1, 1, 0)
+    assert unbounded[4].nActive == 2
+
+
+def test_invalid_capacity_at_forecast_unlock():
+    # K1, K2, K3 = 20, 4, 0.8. Patch 2 reaches the threshold before unlock.
+    args = (3, 2, 0, 2, 3, 1, 0.5, 1, 1, 20, math.log(5))
+    extension = dict(extraPatches=1, unlockTime=5)
+    assert sw.simulateSpatialWave(np.arange(5), *args, extension=extension)[4].nActive == 2
+    with pytest.raises(SpatialWaveError) as exc:
+        sw.simulateSpatialWave(np.arange(7), *args, extension=extension)
+    assert identifier_of(exc) == "SpatialWave:InvalidTrajectory"
+
+
 def test_synchronous_start():
     _, x, totinc, _, act = sw.simulateSpatialWave(np.arange(0, 31.0), 6, 3, 1, 0, 1, 2, 0.3, 0.9, 1, 1000, 0.7)
     assert np.allclose(x[0], 2) and totinc[0] == pytest.approx(6)
@@ -351,8 +409,9 @@ def test_extension_is_not_applied_where_it_has_no_meaning(fit):
 def test_generalized_richards_saturates_at_K(a):
     # the curve rises to K and stays there; with the exponent on C/K nothing is complex for a fractional a
     _, x, totinc, _, _ = sw.simulateSpatialWave(np.arange(0, 400.0), 5, 1, 0, 0, 2, 1, 0.9, 0.95, a, 300, 0.3)
-    assert np.all(np.isfinite(x)) and np.all(np.diff(x[:, 0]) > -1e-6) and x[:, 0].max() <= 300 * (1 + 1e-6)
-    assert x[-1, 0] == pytest.approx(300, rel=1e-6) and np.all(totinc > -1e-6)
+    assert np.all(np.isfinite(x)) and np.all(np.diff(x[:, 0]) >= 0) and x[:, 0].max() <= 300 * (1 + 1e-6)
+    assert x[-1, 0] == pytest.approx(300, rel=1e-6) and np.all(totinc >= 0)
+    np.testing.assert_allclose(np.cumsum(totinc), x[:, 0], rtol=1e-12)
 
 
 @pytest.mark.parametrize("npatches, thr", [(1, 0), (3, 400)])

@@ -137,7 +137,7 @@ def test_rank_files_hold_the_accepted_fit_and_its_refits(small):
         assert S.Phatss.shape == (10, 7)
         assert S.curves.shape == (45, 10)
         assert S.data1.shape == (45, 2)
-        assert S.fitRevision == sw.spatialWaveFitRevision() == "SW-17"
+        assert S.fitRevision == sw.spatialWaveFitRevision() == "SW-18"
         np.testing.assert_array_equal(S.P0, r.PS[k - 1])
         assert S.AICc_best == r.RMSES[k - 1, 3]
         assert [S.npatches, S.onset_thr, S.typedecline1] == list(r.RMSES[k - 1, :3])
@@ -560,7 +560,8 @@ def test_changed_fit_settings_are_noticed(tmp_path):
         (3, 0, 3, True, False),  # NB, variance mean + alpha*mean
         (4, 0, 4, True, False),  # NB, variance mean + alpha*mean^2
         (5, 0, 5, True, True),  # NB, variance mean + alpha*mean^d
-        (6, 0, None, False, False),  # least absolute deviations (Laplace)
+        (6, 0, 6, False, False),  # least absolute deviations (default Laplace)
+        (6, 1, 1, False, False),  # same objective, explicit Poisson draws
     ],
 )
 def test_estimation_methods_run_end_to_end(tmp_path, method1, dist1, expected_dist, alpha_free, d_free):
@@ -579,8 +580,9 @@ def test_estimation_methods_run_end_to_end(tmp_path, method1, dist1, expected_di
     if alpha_free:
         assert np.all(S.Phatss[:, 5] > 0)
     assert np.all(np.isfinite(S.curves))
-    if S.dist1 != 0 and method1 != 6:  # count noise; normal and Laplace noise can be negative
+    if S.dist1 not in (0, 6):  # only normal and Laplace noise can be negative
         assert np.all(S.curves >= 0)
+        np.testing.assert_array_equal(S.curves[1:], np.round(S.curves[1:]))
     top, ens, base, scores, ident, quantiles = sw.plotForecast_SW_subepidemicFramework(
         AREA, ORIGIN, 7, 1, options=options, fit_settings=settings, output_dir=str(tmp_path / "out"), plot=False,
         verbose=False,

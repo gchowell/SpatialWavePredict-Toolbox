@@ -8,7 +8,7 @@ The public workflow follows the MATLAB names, argument order and output conventi
 
 [Quick start](#quick-start) · [MATLAB to Python](#matlab-to-python) · [Options and settings](#options-and-settings) · [Differences from MATLAB](#differences-from-matlab) · [Tests and validation](#tests-and-validation)
 
-**Version 2.3.1 (SW-17)** includes [adaptive onset thresholds and component-limit checks](../docs/adaptive-threshold.md). MATLAB and Octave now calculate activation times from the growth equations. Python keeps its existing solver and shares the updated fit revision. Refit older results before comparing them. The original grid remains the default.
+**Version 2.3.1+sw18 (SW-18, unreleased).** Refit saved results before forecasting. This revision aligns the growth bounds with SubEpiPredict for one component, checks active capacities and rejects material cumulative declines. Zero incidence stays zero in fitting, simulation and scoring. The grid remains the default for [onset thresholds](../docs/adaptive-threshold.md).
 
 ## Installation
 
@@ -163,7 +163,7 @@ The default `checkPatchLimit=True` also runs with the original grid. Refit SW-15
 
 ### Other settings
 
-**Bounds of `r`.** For the logistic model (`flag1` 3), `r` is searched in `rRateBounds`, by default `(1e-3, 10)` per time step; the Richards model (4) takes the lower end only. The other models keep their bounds: count-scaled for the models with `p` estimated (0, 1, 2), and 1e-4 to 1e3 for Gompertz (5). `fit_settings={'rRateBounds': (1e-4, 20)}` changes the interval and `fit_settings={'rBoundsByKernel': False}` restores the count-scaled bounds for the logistic and Richards models, as before revision SW-11. The main README explains why.
+**Growth bounds.** Flags 0–2 use a lower rate limit of 0.0001. Logistic and Gompertz use `rRateBounds`, by default `(0.001, 10)`, and Richards uses its lower endpoint. The [main README](../README.md#model-and-settings) describes the count-based upper limits and the initial-state constraint on capacity. Use `fit_settings={"legacyBounds": True}` for the SW-17 nominal bounds. Capacity checks still apply.
 
 **Parallel runs.** `fit_settings={'useParallel': True}` runs the local solves of each multi-start, and the bootstrap refits, on a pool of worker processes. The quick start gave the same ranking, parameters and bootstrap refits as the serial run. It is off by default (the MATLAB file switches it on) because on Windows and macOS a script that starts worker processes must protect its entry point:
 
@@ -239,7 +239,7 @@ The drivers also return their results. `Run_SW_subepidemicFramework` returns a l
 - **Messages.** Texts name the MATLAB files (`options.m`, `options_fit_settings_sw.m`) where the setting lives in MATLAB; in Python the same setting is a field of the options object or a key of `fit_settings`. The screen prints one line per fitted candidate.
 - **Data files of the rolling forecast.** A snapshot that is missing for a date is written to `input_dir` (default `./input`), never into the repository's MATLAB `input` folder.
 
-One rule is the same in both languages and worth knowing: `method1 = 2` (Pearson chi-squared) runs with `dist1 = 1` only. With `dist1 = 0` or `2` nothing sets the noise scale of the bootstrap, so both implementations stop with `SpatialWave:InvalidSettings` before the search starts.
+For absolute deviations (`method1 = 6`), explicitly setting `dist1 = 1` uses Poisson draws for bootstraps and forecasts. Otherwise the toolbox uses Laplace draws. `method1 = 2` (Pearson chi-squared) runs with `dist1 = 1` only. With `dist1 = 0` or `2` nothing sets the noise scale of the bootstrap, so both implementations stop with `SpatialWave:InvalidSettings` before the search starts.
 
 ## Tests and validation
 

@@ -76,7 +76,7 @@ assert(isinf(spatialWaveActivationDelay(0,20,1,.7,1,100,1)));
 assert(spatialWaveActivationDelay(0,20,2,0,1,1,0)==10);
 assert(abs(spatialWaveActivationDelay(0,20,2,0,1,100,1)+50*log(.8))<1e-10);
 % A threshold already met at the seed activates immediately.
-[~,~,~,~,act]=simulateSpatialWave(0:10,100,2,0,100,3,1,.5,1,1,100,0);
+[~,~,~,~,act]=simulateSpatialWave(0:10,100,2,0,100,3,1,.5,1,1,101,0);
 assert(act.nActive==2 && act.time(2)==0);
 fprintf('Activation times for all six growth laws passed.\n');
 end

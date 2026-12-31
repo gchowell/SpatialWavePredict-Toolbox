@@ -62,7 +62,7 @@ def getSpatialWaveBounds(flag1, data, LBe, UBe):
     return LB, UB
 
 
-def spatialWaveSearchSpace(data, flag1, method1, settings=None):
+def spatialWaveSearchSpace(data, flag1, method1, settings=None, initialSeed=None):
     """Bounds, coordinate scales and seed of the fit.
 
     Port of ``spatialWaveSearchSpace.m``. The parameters are shared by all
@@ -71,16 +71,12 @@ def spatialWaveSearchSpace(data, flag1, method1, settings=None):
     Returns ``(LB, UB, isLog, z0)``, each with 7 entries
     ``[r, p, a, K, q, alpha, d]``.
 
-    ``LB``, ``UB``  the bounds of :func:`getSpatialWaveBounds`, with alpha
-        from 1e-8 to 1e5 for methods 3, 4, 5 (fixed at 0 otherwise) and d
-        from 0.2 to 100 for method 5 (fixed at 0 otherwise). Unless the
-        growth model is Gompertz, the upper bound of r is at least
-        ``settings.rUpperBoundFactor`` (10) times the largest count. With
-        ``settings.rBoundsByKernel`` (default True) the models with p = 1
-        other than Gompertz take r from ``settings.rRateBounds`` (default
-        1e-3 to 10 per time step): logistic both ends, Richards the lower
-        end only. The settings ``rLB`` ... ``qUB`` replace a bound. A parameter with
-        ``LB == UB`` is fixed. Reversed bounds are an error.
+    ``LB``, ``UB``  SW-18 uses the growth bounds of SubEpiPredict m8.
+        ``initialSeed`` defaults to the first count. For a joint search,
+        supply the smallest initial first-patch state across candidates.
+        Every activated patch must also satisfy its own capacity constraint.
+        ``legacyBounds=True`` restores SW-17 limits subject to feasibility.
+        Explicit bounds take precedence subject to the same constraint.
     ``isLog``  True for the coordinates searched on a log scale: r, K and
         alpha, when the setting is on, the lower bound is positive and the
         parameter is free.
@@ -110,24 +106,28 @@ def spatialWaveSearchSpace(data, flag1, method1, settings=None):
         LBe, UBe = [1e-8, 0.2], [1e5, 1e2]
 
     LB, UB = getSpatialWaveBounds(flag1, data, LBe, UBe)
-    # The earlier upper bound of r depends on the first two observations only.
-    # A multiple of the largest count scales with the data and does not
-    # constrain a sensible fit.
-    if flag1 != 5 and settings.rUpperBoundFactor > 0:
-        UB[0] = max(UB[0], settings.rUpperBoundFactor * float(np.max(np.abs(data))))
-    # Logistic and Richards (p fixed at 1): r is a rate per time step, while the
-    # bounds above are counts (r has units cases^(1-p)/time only when p is
-    # free). For a window that starts with large counts the count-scaled lower
-    # bound excludes every plausible rate (r >= 100 per step for first counts
-    # near 20000), and the fit escapes to a single sub-epidemic far smaller
-    # than the cases already observed. With rBoundsByKernel these two models
-    # take rRateBounds instead: both ends for the logistic model, the lower
-    # end only for Richards, whose r trades off against a as a -> 0. The
-    # Gompertz interval (1e-4 to 1e3) is a rate interval already.
-    if settings.rBoundsByKernel and flag1 in (3, 4):
+    # SW-18. A large first count must still allow slow growth near p=1.
+    legacy = settings.legacyBounds
+    peak = float(np.max(np.abs(data)))
+    if legacy:
+        if flag1 != 5:
+            UB[0] = max(UB[0], settings.rUpperBoundFactor * peak)
+    else:
+        LB[0] = 1e-4 if flag1 <= 2 else float(np.mean(np.abs(data[:2]))) / 200
+        UB[0] = max(50 * float(np.max(np.abs(data[:2]))), settings.rUpperBoundFactor * max(1., peak))
+    if settings.rBoundsByKernel and (flag1 in (3, 4) or (flag1 == 5 and not legacy)):
         LB[0] = float(settings.rRateBounds[0])
-        if flag1 == 3:
+        if flag1 != 4:  # Richards r can grow as a approaches zero.
             UB[0] = float(settings.rRateBounds[1])
+    if flag1 != 0:
+        seed = data[0] if initialSeed is None else initialSeed
+        if not (isinstance(seed, (float, int, np.floating, np.integer)) and not isinstance(seed, bool)
+                and np.isfinite(seed) and seed >= 0):
+            raise SpatialWaveError("SpatialWave:InvalidI0", "Initial state must be finite and nonnegative.")
+        feasible_K = seed + 1e-6 * max(1., seed)
+        if not legacy:
+            LB[3] = feasible_K
+            UB[3] = min(1e9, 1e3 * max(1., float(np.sum(np.abs(data)))))
     names = ("r", "p") if flag1 == 0 else ("r", "p", "a", "K", "q")
     for k, name in enumerate(names):
         lower = settings.get(name + "LB")
@@ -136,6 +136,10 @@ def spatialWaveSearchSpace(data, flag1, method1, settings=None):
             LB[k] = float(np.asarray(lower, dtype=float).ravel()[0])
         if upper is not None and np.size(upper) > 0:
             UB[k] = float(np.asarray(upper, dtype=float).ravel()[0])
+    if flag1 != 0:
+        LB[3] = max(LB[3], feasible_K)
+        if UB[3] < feasible_K:
+            raise SpatialWaveError("SpatialWave:KBounds", "KUB must be at least %.16g (initial state plus gap)." % feasible_K)
     if np.any(~np.isfinite(LB)) or np.any(~np.isfinite(UB)) or np.any(LB > UB):
         raise SpatialWaveError(
             "SpatialWave:ReversedBounds",

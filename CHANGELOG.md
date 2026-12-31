@@ -4,6 +4,14 @@ One version number covers the MATLAB toolbox and the Python port. It is recorded
 
 The **fit revision** (`spatialWaveFitRevision.m`, `spatialWaveFitRevision()` in the Python port) changes whenever a revision changes what a fit computes. Every change of fit revision gets a new version, so a version identifies the numbers it produces. The README section [Changes for existing users](README.md#changes-for-existing-users) describes each revision in full.
 
+## 2.3.1+sw18 — unreleased (fit revision SW-18)
+
+- Refit previously saved models. The default growth bounds agree with SubEpiPredict m9 for one component. `legacyBounds` restores the nominal SW-17 bounds subject to capacity feasibility. Each active component must have capacity above its own seed. Generalized growth has no capacity.
+- Both implementations remove solver-scale dips from each cumulative trajectory and reject larger declines. Fitting, bootstrap and forecasting use the corrected increments.
+- Exact zeros are preserved in residuals, likelihoods and the first-point adjustment. A zero observation at zero mean contributes zero, including for Pearson. A positive observation at zero mean is impossible for count models and invalid for Pearson.
+- When fitting by absolute deviations, an explicit `dist1 = 1` now selects Poisson draws for bootstrap and forecast observations. The default remains Laplace.
+- Run `testSW18` from the MATLAB code directory or `python -m pytest` from the Python directory.
+
 ## 2.3.1 — 2026-12-24 (fit revision SW-17)
 
 - The MATLAB and Octave simulator now calculates the time to each reachable threshold directly from the growth equation. It integrates the active components to that time and returns the original observation grid. Forecasts still respect the calibration limit until the cutoff.

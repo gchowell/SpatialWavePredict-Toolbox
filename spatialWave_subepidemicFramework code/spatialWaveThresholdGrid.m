@@ -35,7 +35,7 @@ end
 data = double(data(:));
 n = numel(data);
 if smoothfactor1>1
-    smoothed = smoothdata(data,'movmean',smoothfactor1);
+    smoothed = spatialWaveMovingMean(data,smoothfactor1);
 else
     smoothed = data;
 end

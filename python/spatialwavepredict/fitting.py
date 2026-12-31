@@ -847,7 +847,10 @@ def fittingModifiedLogisticFunctionPatchABC(
     # and the start points are the same for every candidate. Rows of
     # starts_base are in original units; the Latin hypercube is drawn in unit
     # coordinates, so r, K and alpha are sampled log-uniformly.
-    LB, UB, isLog, z0 = spatialWaveSearchSpace(data, flag1, method1, fitSettings)
+    # Synchronous models split the initial count. Keep the joint box wide
+    # enough for the largest candidate and check each active K in simulation.
+    initialSeed = I0 / npatches_fixed if onset_fixed == 1 else I0
+    LB, UB, isLog, z0 = spatialWaveSearchSpace(data, flag1, method1, fitSettings, initialSeed)
     P0 = z0  # earlier name of the seed, kept in the saved file
     unitMap = spatialWaveUnitMap("make", dict(z0=z0, LB=LB, UB=UB, isLog=isLog))
     nStarts = max(0, int(math.floor(numstartpoints)))
@@ -1192,7 +1195,7 @@ def makeSpatialWaveAcceptedFit(
             "Cannot report the final ranking score with n=%d and k=%d; n must exceed k+2 (the first point does not count)."
             % (n, k),
         )
-    if np.sum(bestfit) == 0:
+    if target[0] > 0 and np.all(bestfit == 0):
         raise SpatialWaveError(
             "SpatialWave:InvalidAcceptedCurve", "The all-zero-curve optimization penalty is not a final-fit likelihood."
         )
@@ -1204,9 +1207,6 @@ def makeSpatialWaveAcceptedFit(
         )
     # Revision SW-12: complete likelihood of the points after the first. The
     # first fitted value is read from the curve that was scored.
-    if method1 == 2 and np.any(scoringCurve <= 0):
-        spatialWaveWarning("SpatialWave:InvalidPearsonDenominator",
-                           "This ranked curve has a nonpositive Pearson denominator. Its score and weight are unreliable.")
     fvalAdjust = spatialWaveAICcAdjustment(method1, target, float(scoringCurve[0]), float(P[-2]), float(P[-1]), conditionNB=True)[0]
     AICc, part1, part2, kAICc, _ = getAICc(method1, dist1, npatches, flag1, 1, fval, n, onset_fixed, fvalAdjust, freeMask)
     if k != kAICc or not math.isfinite(AICc):
@@ -1450,7 +1450,6 @@ def fittingModifiedLogisticFunctionPatchMultiple(
     I0 = float(data[0])  # initial condition
 
     # Same bounds, coordinate scales and fitted series as the search.
-    LB, UB, isLog, _ = spatialWaveSearchSpace(data, flag1, method1, fitSettings)
     ydata, fitSeriesInfo = spatialWaveFitSeries(data, smoothfactor1, method1, fitSettings)
 
     # Day-of-week factors, as in the search.
@@ -1458,6 +1457,9 @@ def fittingModifiedLogisticFunctionPatchMultiple(
     weekdayCurve = spatialWaveWeekdayCurve(weekday, data.size)
     if weekdayCurve is not None:
         I0 = I0 / weekdayCurve[0]
+
+    initialSeed = I0 / npatches_fixed if onset_fixed == 1 else I0
+    LB, UB, isLog, _ = spatialWaveSearchSpace(data, flag1, method1, fitSettings, initialSeed)
 
     # Explicit fit context: the objective reads nothing from globals. The
     # decline family of the selected model is part of it.

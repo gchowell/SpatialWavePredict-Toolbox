@@ -34,7 +34,9 @@ def spatialWaveNegativeBinomialNLL(y, mu, alpha, d, method):
     in the original objective. For fractional ``y`` the legacy convention is
     kept: the product term uses ``floor(y)`` factors,
     ``gammaln(r + floor(y)) - gammaln(r)``, and the other terms ``y`` itself.
-    ``mu`` must be strictly positive. Invalid numeric values return ``inf``;
+    At ``mu = 0`` a zero observation contributes zero and a positive count
+    gives ``inf``. Method 5 requires positive d when alpha is positive.
+    Invalid numeric values return ``inf``;
     shape and method errors raise. At ``alpha = 0`` integer ``y`` give the
     Poisson limit and fractional ``y`` give ``inf``.
     """
@@ -68,8 +70,16 @@ def spatialWaveNegativeBinomialNLL(y, mu, alpha, d, method):
         return nll
     y = y.astype(float).ravel()
     mu = mu.astype(float).ravel()
-    if np.any(~np.isfinite(y) | (y < 0) | ~np.isfinite(mu) | (mu <= 0)):
+    if np.any(~np.isfinite(y) | (y < 0) | ~np.isfinite(mu) | (mu < 0)) or (method == 5 and alpha > 0 and d <= 0):
         return nll
+    # Drop zero contributions before logarithms and the alpha=0 Poisson limit.
+    zero = mu == 0
+    if np.any(zero):
+        if np.any(y[zero] > 0):
+            return nll
+        if np.all(zero):
+            return 0.0
+        y, mu = y[~zero], mu[~zero]
     alpha = float(alpha)
     d = float(d)
     n = np.floor(y)
@@ -186,22 +196,28 @@ def getSpatialWaveObjective(ydata, yfit, method1, alpha=None, d=None, conditionN
     Set ``conditionNB=True`` for the fitted NB trajectory, whose first count
     supplies the initial state. The default evaluates all supplied rows.
 
-    Returns ``(objfunction, yfit)``. Zeros of the curve are set to 0.001
-    before the objective is computed (the returned ``yfit`` holds them); a
-    curve that sums to zero gets the penalty 1e10.
+    Return the objective and the original means. A zero mean contributes
+    zero for a zero count and gives infinity for a positive count.
     """
+    if np.iscomplexobj(yfit) or np.iscomplexobj(ydata):
+        return math.inf, np.asarray(yfit).ravel()
     ydata = np.asarray(ydata, dtype=float).ravel()
     yfit = np.array(yfit, dtype=float).ravel()
-    if np.sum(yfit) == 0:
-        return 1e10, yfit
-    yfit[yfit == 0] = 0.001  # set zeros to eps to allow the calculation below
+    if (ydata.size == 0 or ydata.size != yfit.size or not np.all(np.isfinite(ydata))
+            or not np.all(np.isfinite(yfit)) or np.any(yfit < 0)):
+        return math.inf, yfit
     with np.errstate(all="ignore"):
         if method1 == 0:
             objfunction = float(np.sum((ydata - yfit) ** 2))
-        elif method1 == 1:
-            objfunction = float(-np.sum(ydata * np.log(yfit) - yfit))
-        elif method1 == 2:
-            objfunction = float(np.sum(((ydata - yfit) ** 2) / yfit))
+        elif method1 in (1, 2):
+            if np.any((ydata < 0) | ((ydata > 0) & (yfit == 0))):
+                return math.inf, yfit
+            positive = yfit > 0
+            y, mu = ydata[positive], yfit[positive]
+            if method1 == 1:
+                objfunction = float(np.sum(mu - y * np.log(mu)))
+            else:
+                objfunction = float(np.sum((y - mu) ** 2 / mu))
         elif method1 in (3, 4, 5):
             start = 1 if conditionNB else 0
             objfunction = spatialWaveNegativeBinomialNLL(ydata[start:], yfit[start:], alpha, d, method1)
@@ -235,7 +251,7 @@ def spatialWaveObjective(z, context):
         ``curve`` (fitted incidence), ``componentCurves`` (cumulative by component).
 
     A parameter vector is invalid (``detail.success`` False, ``value`` 1e10)
-    when the simulation fails, the curve is identically zero, or the
+    when simulation fails, an all-zero curve contradicts a positive initial count, or the
     objective is not a finite real number.
     """
     value = 1e10
@@ -259,7 +275,7 @@ def spatialWaveObjective(z, context):
         weekdayFactor = context.get("weekdayFactor")
         if weekdayFactor is not None and np.size(weekdayFactor) > 0:
             yfit = yfit * np.asarray(weekdayFactor, dtype=float).ravel()
-        if np.sum(yfit) == 0:
+        if np.asarray(context["ydata"]).ravel()[0] > 0 and np.all(yfit == 0):
             detail.message = "The fitted curve is identically zero."
             return value, detail
         v, curve = getSpatialWaveObjective(context["ydata"], yfit, context["method1"], float(zz[5]), float(zz[6]), conditionNB=True)

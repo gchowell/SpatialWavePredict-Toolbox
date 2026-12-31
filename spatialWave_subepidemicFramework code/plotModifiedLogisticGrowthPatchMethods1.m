@@ -42,6 +42,10 @@ catch simulationError
 end
 
 yfit=totinc;
+if ydata(1)>0 && all(yfit==0)
+    objfunction=1e10;
+    return
+end
 
 [objfunction,yfit]=getSpatialWaveObjective(ydata,yfit,method1,alpha,d,true);
 

@@ -260,8 +260,17 @@ def spatialWaveIncidence(x, onset_fixed):
     first row is corrected for the one-case seeds of the sub-epidemics 2..n
     (``onset_fixed = 0``).
 
-    Returns ``(totinc, patchIncidence)``.
+    Returns ``(totinc, patchIncidence)``. Each patch must be nondecreasing
+    to the default solver tolerance.
     """
+    total, patch, _ = _checked_incidence(x, onset_fixed)
+    return total, patch
+
+
+def _checked_incidence(x, onset_fixed):
+    """Return the corresponding cumulative state as well as both incidences."""
+    if np.iscomplexobj(x):
+        raise SpatialWaveError("SpatialWave:InvalidTrajectory", "Cumulative states must be real.")
     try:
         x = np.asarray(x, dtype=float)
     except (TypeError, ValueError):
@@ -271,11 +280,25 @@ def spatialWaveIncidence(x, onset_fixed):
     if x.ndim != 2 or x.size == 0:
         raise SpatialWaveError("SpatialWave:InvalidTrajectory", "x must be a nonempty numeric matrix.")
     onset_fixed = _check_onset_mode(onset_fixed)
+    if not np.all(np.isfinite(x)) or np.any(x < 0):
+        raise SpatialWaveError("SpatialWave:InvalidTrajectory", "Cumulative states must be finite and nonnegative.")
+    # Test each patch against its own peak. A rebound from a tiny numerical
+    # dip must not create extra cases, nor can another patch hide a decline.
+    peak = np.maximum.accumulate(x, axis=0)
+    if np.any(peak - x > 1e-10 + 1e-8 * peak):
+        raise SpatialWaveError(
+            "SpatialWave:InvalidTrajectory", "A cumulative patch trajectory decreases beyond solver tolerance."
+        )
+    x = peak
     patchIncidence = np.vstack([x[0:1, :], np.diff(x, axis=0)])
     if onset_fixed == 0:
         patchIncidence[0, 1:] = patchIncidence[0, 1:] - 1
     totinc = patchIncidence.sum(axis=1)
-    return totinc, patchIncidence
+    if np.any(patchIncidence[0] < 0) or not np.all(np.isfinite(totinc)):
+        raise SpatialWaveError(
+            "SpatialWave:InvalidTrajectory", "Seed-corrected incidence must be finite and nonnegative."
+        )
+    return totinc, patchIncidence, x
 
 
 def spatialWaveSizes(K0, q, npatches, typedecline1):
@@ -493,6 +516,8 @@ def _simulate_core(t, I0, capFit, extraPatches, unlockTime, onset_fixed, onset_t
 
     if onset_fixed == 1:
         c0 = I0 / capFit
+        if flag1 != 0 and any(not math.isfinite(k) or k <= c0 for k in Ks[:capFit]):
+            raise SpatialWaveError("SpatialWave:InvalidTrajectory", "Each active capacity must exceed its initial state.")
         for j in range(capFit):
             f = _rhs(flag1, r, p, a, Ks[j])
             x[:, j] = _integrate(f, c0, t, rtol, atol) if nt > 1 else c0
@@ -563,6 +588,9 @@ def _simulate_core(t, I0, capFit, extraPatches, unlockTime, onset_fixed, onset_t
                         if tau is not None and atEvent and tau == cross and t0 < tau < tEnd:
                             breaks.add(tau)
             if tau is not None:
+                # A dormant slot has no effect until its threshold is crossed.
+                if flag1 != 0 and (not math.isfinite(Ks[j]) or Ks[j] <= c0):
+                    raise SpatialWaveError("SpatialWave:InvalidTrajectory", "Each active capacity must exceed its initial state.")
                 active[j] = True
                 actTime[j] = tau
                 if j > 0:
@@ -706,7 +734,7 @@ def simulateSpatialWave(
         t, float(I0), capFit, extraPatches, unlockTime, onset_fixed, float(onset_thr), flag1,
         float(r), float(p), float(a), [float(v) for v in Ks], wavePossible, rtol, atol,
     )
-    totinc, patchIncidence = spatialWaveIncidence(x, onset_fixed)
+    totinc, patchIncidence, x = _checked_incidence(x, onset_fixed)
     with np.errstate(invalid="ignore"):
         nActiveAt = np.sum(actTime[None, :] <= t[:, None], axis=1).astype(float)
     activation = Struct(

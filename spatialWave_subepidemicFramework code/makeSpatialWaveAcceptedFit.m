@@ -45,9 +45,9 @@ if n-1<=k+1
     error('SpatialWave:UnsupportedFinalFitAICc', ...
         'Cannot report the final ranking score with n=%d and k=%d; n must exceed k+2 (the first point does not count).',n,k);
 end
-if sum(bestfit)==0
+if target(1)>0 && all(bestfit==0)
     error('SpatialWave:InvalidAcceptedCurve', ...
-        'The all-zero-curve optimization penalty is not a final-fit likelihood.');
+        'An all-zero curve cannot start at a positive observed count.');
 end
 [fval,scoringCurve]=getSpatialWaveObjective(target,bestfit,method1,P(end-1),P(end),true);
 if ~isscalar(fval) || ~isreal(fval) || ~isfinite(fval)
@@ -56,10 +56,6 @@ if ~isscalar(fval) || ~isreal(fval) || ~isfinite(fval)
 end
 % Revision SW-12: complete likelihood of the points after the first. The first
 % fitted value is read from the curve that was scored.
-if method1==2 && any(scoringCurve(:)<=0)
-    warning('SpatialWave:InvalidPearsonDenominator', ...
-        'This ranked curve has a nonpositive Pearson denominator. Its score and weight are unreliable.');
-end
 fvalAdjust=spatialWaveAICcAdjustment(method1,target,scoringCurve(1),P(end-1),P(end),true);
 [AICc,part1,part2,kAICc]=getAICc(method1,dist1,npatches,flag1,1,fval,n,onset_fixed,fvalAdjust,freeMask);
 if k~=kAICc || ~isscalar(AICc) || ~isreal(AICc) || ~isfinite(AICc)

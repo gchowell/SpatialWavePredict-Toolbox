@@ -28,7 +28,7 @@ _DEFAULTS = dict(
     logScaleR=True, logScaleK=True, logScaleAlpha=True,
     rLB=None, rUB=None, pLB=None, pUB=None, aLB=None, aUB=None, KLB=None, KUB=None, qLB=None, qUB=None,
     rUpperBoundFactor=10,
-    rBoundsByKernel=True, rRateBounds=(1e-3, 10),
+    rBoundsByKernel=True, rRateBounds=(1e-3, 10), legacyBounds=False,
     countLikelihoodOnRawData=True,
     optimOptions=None,
     fitMaxAttempts=3,
@@ -57,7 +57,7 @@ _DEFAULTS = dict(
 
 
 def spatialWaveFitRevision():
-    """Name of the revision of the fitting layer: ``'SW-17'``.
+    """Name of the revision of the fitting layer: ``'SW-18'``.
 
     Port of ``spatialWaveFitRevision.m``. It is saved with every fit
     (variable ``fitRevision``) and changes only when a revision changes what
@@ -69,9 +69,10 @@ def spatialWaveFitRevision():
     the rolling forecast. ``'SW-13'`` (December 2026): the generalized Richards
     model (flag1 = 2) is ``r C^p (1 - (C/K)^a)``; fits with another flag1 do
     not change. SW-17 updates threshold crossing times in the MATLAB and
-    Octave simulator. The revision is shared to prevent reuse of older fits.
+    Octave simulator. SW-18 aligns the growth bounds and preserves zero
+    incidence. The shared revision prevents reuse of older fits.
     """
-    return "SW-17"
+    return "SW-18"
 
 
 def options_fit_settings_sw():
@@ -102,12 +103,13 @@ def options_fit_settings_sw_example():
         U['useParallel'] = True         # local solves and bootstrap refits on a process pool
         U['optimOptions'] = {'StepTolerance': 1e-8, 'FunctionTolerance': 1e-8}
         U['fitMaxAttempts'] = 1; U['polish'] = False
-        # ---- bounds (None or absent = the earlier bound, see spatialWaveSearchSpace)
+        # ---- bounds (None or absent = the default bound, see spatialWaveSearchSpace)
         U['KUB'] = 5e6                  # size of the first sub-epidemic at most 5 million
         U['pLB'] = 1; U['pUB'] = 1      # fix p at 1
-        U['rUpperBoundFactor'] = 0      # the earlier upper bound of r alone
-        U['rRateBounds'] = (1e-4, 20)   # rate interval of r for the logistic and Richards models
-        U['rBoundsByKernel'] = False    # count-scaled r bounds for every model, as before
+        U['legacyBounds'] = True        # SW-17 limits subject to capacity feasibility
+        U['rUpperBoundFactor'] = 0      # disable the peak-based part of the r bound
+        U['rRateBounds'] = (1e-4, 20)   # rate bounds for logistic, Gompertz and Richards
+        U['rBoundsByKernel'] = False    # disable the rate interval for fixed p
         # ---- search
         U['thresholdLowPoints'] = 0     # the regular grid of onset thresholds alone
         U['continuationStart'] = False
@@ -167,16 +169,14 @@ def spatialWaveFitSettings(overrides=None):
       ``logScaleR``, ``logScaleK``, ``logScaleAlpha``  True: r, K and the
           negative-binomial alpha are searched on a log scale.
       ``rLB``, ``rUB``, ``pLB``, ``pUB``, ``aLB``, ``aUB``, ``KLB``, ``KUB``,
-      ``qLB``, ``qUB``  None = the earlier bound; a number replaces it. A
+      ``qLB``, ``qUB``  None = the default bound; a number replaces it. A
           lower bound equal to its upper bound fixes the parameter.
-      ``rUpperBoundFactor``  10: the upper bound of r is at least 10 times
-          the largest count of the calibration series. 0: the earlier bound.
-      ``rBoundsByKernel``  True: the logistic and Richards models, whose r
-          is a rate per time step (p = 1), take the bounds of r from
-          ``rRateBounds`` instead of the counts: both ends for the logistic
-          model, the lower end for Richards (r trades off against a). False:
-          the count-scaled bounds for every model, as before. The Gompertz
-          interval (1e-4 to 1e3) is not affected.
+      ``legacyBounds``  True restores SW-17 bounds subject to K feasibility.
+      ``rUpperBoundFactor``  10: scale the upper limit by the peak count in
+          addition to the first two counts. Zero disables the peak term.
+      ``rBoundsByKernel``  True applies the rate interval to logistic and
+          Gompertz and its lower endpoint to Richards. Under legacy bounds
+          Gompertz retains its SW-17 interval.
       ``rRateBounds``  (1e-3, 10): [lower, upper] rate per time step,
           0 < lower <= upper. ``rLB`` and ``rUB`` still take precedence.
 
@@ -278,10 +278,11 @@ def spatialWaveFitSettings(overrides=None):
         raise SpatialWaveError(
             "SpatialWave:FitSettings", "Setting rUpperBoundFactor must be a number of at least 0."
         )
-    v = S.rBoundsByKernel
-    if not ((isinstance(v, (bool, np.bool_)) or _is_number(v)) and (v == 0 or v == 1)):
-        raise SpatialWaveError("SpatialWave:FitSettings", "Setting rBoundsByKernel must be true or false.")
-    S.rBoundsByKernel = bool(v)
+    for name in ("rBoundsByKernel", "legacyBounds"):
+        v = S[name]
+        if not ((isinstance(v, (bool, np.bool_)) or _is_number(v)) and (v == 0 or v == 1)):
+            raise SpatialWaveError("SpatialWave:FitSettings", "Setting %s must be true or false." % name)
+        S[name] = bool(v)
     try:
         rb = np.asarray(S.rRateBounds, dtype=float).ravel()
         ok = rb.size == 2 and bool(np.all(np.isfinite(rb))) and 0 < rb[0] <= rb[1]
@@ -600,7 +601,7 @@ _NOT_COMPARED = ("plotThresholdSensitivity", "useParallel", "baselineWindow", "P
 # Settings added after revision SW-2 that change the fit, with the value that
 # reproduces a fit made before they existed.
 _ADDED_LATER = {"weekdayAdjustment": False, "rBoundsByKernel": False, "adaptiveThreshold": False,
-                "checkPatchLimit": False}
+                "checkPatchLimit": False, "legacyBounds": True}
 
 
 def _same(a, b):

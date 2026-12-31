@@ -7,7 +7,7 @@ function dist1=spatialWaveErrorStructure(method1,dist1)
 %     method1 = 2 (Pearson chi-squared)      dist1 = 1
 %     method1 = 1 (Poisson likelihood)       dist1 = 1
 %     method1 = 3, 4, 5 (negative binomial)  dist1 = method1
-%     method1 = 6 (absolute deviations)      dist1 = 6
+%     method1 = 6 (absolute deviations)      dist1 = 1 if requested, otherwise 6
 %
 %   WHY. For methods 3, 4 and 5 the search changed dist1 to the value of
 %   method1 while it ran, so the fit files were named '...-method-3-dist-3'.
@@ -45,6 +45,10 @@ switch method1
     case {3,4,5}
         dist1=method1;
     case 6
-        dist1=6;
+        % Preserve the Laplace default. Explicit Poisson draws use the
+        % same absolute-deviation fit and AICc as Laplace draws.
+        if ~(isnumeric(dist1) && isscalar(dist1) && dist1==1)
+            dist1=6;
+        end
 end
 end

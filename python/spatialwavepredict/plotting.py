@@ -521,7 +521,12 @@ def plotRankings_SW_subepidemicFramework(
     table = np.column_stack((performanceTop, components))
     if finalRanking.fits[0].method == 2:
         columns.append("pearson_denominators_valid")
-        table = np.column_stack((table, [np.all(fit.scoringCurve > 0) for fit in fits]))
+        valid = [
+            np.isfinite(getSpatialWaveObjective(fit.target, fit.scoringCurve, 2)[0])
+            if "target" in fit else np.all(np.isfinite(fit.scoringCurve) & (fit.scoringCurve > 0))
+            for fit in fits
+        ]
+        table = np.column_stack((table, valid))
     writetable(names.csv(labels.score + "-topRanked"), table, columns)
     return AICcs, RelLik
 

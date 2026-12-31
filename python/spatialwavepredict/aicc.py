@@ -145,8 +145,7 @@ def spatialWaveAICcAdjustment(method1, ydata, firstFitted, alpha=None, d=None, c
     ``ydata`` is the series the objective was fitted to and ``firstFitted``
     the first value of the fitted curve on that scale: the model starts at the
     first observation, so it is the same for every parameter vector. Its term
-    is evaluated as the objective evaluates it (a fitted value of 0 is replaced
-    by 0.001): ``(y1-f1)**2`` for least squares, ``abs(y1-f1)`` for absolute
+    is evaluated with the exact fitted mean, including zero: ``(y1-f1)**2`` for least squares, ``abs(y1-f1)`` for absolute
     deviations, ``f1 - y1*log(f1)`` for Poisson, ``(y1-f1)**2/f1`` for Pearson chi-squared and the negative
     binomial term for methods 3, 4 and 5 (which need ``alpha`` and ``d``). For
     least squares and absolute deviations it is zero unless the series is a
@@ -166,15 +165,13 @@ def spatialWaveAICcAdjustment(method1, ydata, firstFitted, alpha=None, d=None, c
         y = np.empty(0)
     if not (y.size > 0 and np.all(np.isfinite(y))):
         raise SpatialWaveError("SpatialWave:AICcAdjustment", "ydata must be a nonempty finite real vector.")
-    if not (_is_number(firstFitted) and math.isfinite(float(firstFitted))):
-        raise SpatialWaveError("SpatialWave:AICcAdjustment", "firstFitted must be one finite real number.")
+    if not (_is_number(firstFitted) and math.isfinite(float(firstFitted)) and float(firstFitted) >= 0):
+        raise SpatialWaveError("SpatialWave:AICcAdjustment", "firstFitted must be finite and nonnegative.")
     alpha = 0.0 if alpha is None else alpha
     d = 1.0 if d is None else d
 
     y1 = float(y[0])
     f1 = float(firstFitted)
-    if f1 == 0:
-        f1 = 0.001  # the objective's own replacement of a zero fitted value
 
     logFactorialTerm = 0.0
     if method1 in (1, 3, 4, 5):
@@ -225,7 +222,7 @@ def spatialWaveErrorStructure(method1, dist1):
     2         1 (Poisson)
     1         1
     3, 4, 5   the same number as the method
-    6         6 (Laplace)
+    6         1 (Poisson) if requested, otherwise 6 (Laplace)
     ========  =====================================================
 
     A method/distribution pair that cannot run raises
@@ -255,4 +252,4 @@ def spatialWaveErrorStructure(method1, dist1):
         return 1
     if method1 in (3, 4, 5):
         return method1
-    return 6
+    return 1 if _is_scalar_number(dist1) and dist1 == 1 else 6

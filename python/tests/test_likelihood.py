@@ -106,12 +106,43 @@ def test_objective_values_of_every_method():
 def test_getSpatialWaveObjective_conventions():
     y = np.array([3.0, 0.0, 5.0])
     v, curve = sw.getSpatialWaveObjective(y, [2.0, 0.0, 4.0], 0)
-    assert curve.tolist() == [2.0, 0.001, 4.0]  # zeros of the curve become 0.001
-    assert v == pytest.approx(1 + 0.001**2 + 1)
-    assert sw.getSpatialWaveObjective(y, [0.0, 0.0, 0.0], 0)[0] == 1e10  # a curve that sums to zero
+    assert curve.tolist() == [2.0, 0.0, 4.0] and v == 2
+    assert sw.getSpatialWaveObjective(y, np.zeros(3), 0)[0] == 34
+    assert sw.getSpatialWaveObjective(y, np.zeros(3), 6)[0] == 8
     with pytest.raises(SpatialWaveError) as e:
         sw.getSpatialWaveObjective(y, [1.0, 1.0, 1.0], 9)
     assert identifier_of(e) == "SpatialWave:InvalidMethod"
+
+
+@pytest.mark.parametrize("method", [1, 2, 3, 4, 5])
+@pytest.mark.parametrize("alpha", [0.0, 0.7])
+def test_exact_zero_count_contribution(method, alpha):
+    args = (method, alpha, 1.4)
+    ref = sw.getSpatialWaveObjective([2], [3], *args)[0]
+    v, curve = sw.getSpatialWaveObjective([0, 2, 0], [0, 3, 0], *args)
+    assert np.isfinite(ref) and v == ref and curve.tolist() == [0, 3, 0]
+    assert sw.getSpatialWaveObjective([0], [0], *args)[0] == 0
+    assert sw.getSpatialWaveObjective([1], [0], *args)[0] == math.inf
+    assert sw.getSpatialWaveObjective([-1], [2], *args)[0] == math.inf
+
+
+@pytest.mark.parametrize("method", range(7))
+def test_plateau_scores_and_penalties_in_the_fitting_objective(method):
+    # r=0 holds cumulative incidence at I0, with zero later increments.
+    z = [0, 1, 1, 100, 0, 0.5, 1.4]
+    y = np.zeros_like(T)
+    y[0] = 3
+    v, detail = sw.spatialWaveObjective(z, context(method, ydata=y, flag1=3))
+    assert detail.success and np.array_equal(detail.curve, y)
+    assert v == pytest.approx(3 - 3 * np.log(3) if method == 1 else 0)
+    y[-1] = 4
+    v, detail = sw.spatialWaveObjective(z, context(method, ydata=y, flag1=3))
+    if method in (0, 6):
+        assert detail.success and v == (16 if method == 0 else 4)
+    else:
+        assert not detail.success and v == 1e10
+    v, detail = sw.spatialWaveObjective(z, context(method, ydata=np.zeros_like(T), I0=0, flag1=3))
+    assert detail.success and v == 0 and np.all(detail.curve == 0)
 
 
 def test_objective_marks_invalid_vectors_with_the_penalty():
@@ -120,6 +151,11 @@ def test_objective_marks_invalid_vectors_with_the_penalty():
     bad = Z.copy()
     bad[0] = np.nan
     assert sw.spatialWaveObjective(bad, context(0))[0] == 1e10
+    # A fit with K equal to the starting count cannot be accepted.
+    bad = Z.copy()
+    bad[3] = 3
+    v, detail = sw.spatialWaveObjective(bad, context(0))
+    assert v == 1e10 and not detail.success and "InvalidTrajectory" in detail.message
     # a trajectory that cannot be integrated (finite-time blow-up of the GGM with p > 1)
     v, detail = sw.spatialWaveObjective([5.0, 3.0, 1, 1, 0, 0, 0], context(0, flag1=0, timevect=np.arange(0, 400.0),
                                                                            ydata=np.ones(400)))  # fmt: skip

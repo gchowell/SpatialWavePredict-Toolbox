@@ -68,6 +68,9 @@ function [t,x,totinc,patchIncidence,activation]=simulateSpatialWave(timevect,I0,
 %   predecessor that had not started; that can only occur when
 %   I0 < onset_thr <= 1). Capacity-limited kernels use K to rule out an
 %   unreachable threshold. Generalized growth uses only the crossing event.
+%   A bounded component needs K_j strictly greater than its seed when
+%   activated. Dormant components never enter the growth equation, so a
+%   small theoretical size far along the wave cannot invalidate the fit.
 %
 %   The global variables invasions, timeinvasions and Cinvasions are written
 %   after a successful call, for scripts that still read them. They are never
@@ -154,6 +157,9 @@ capTotal=npatches+extraPatches;
 IC=[IC;ones(extraPatches,1)];             % extra sub-epidemics: dormant seeds
 active=[logical(active0);false(extraPatches,1)];
 Ks=spatialWaveSizes(K,q,capTotal,typedecline1);
+if flag1~=0 && any(~isfinite(Ks(active)) | Ks(active)<=IC(active))
+    error('SpatialWave:InvalidTrajectory','Each active capacity must exceed its initial state.');
+end
 
 t=double(timevect(:));
 tEnd=t(end);
@@ -286,13 +292,9 @@ while true
     end
 end
 
-if ~isreal(x) || any(~isfinite(x(:)))
-    error('SpatialWave:InvalidTrajectory', ...
-        'The simulation must return a finite, real state at every requested time.');
-end
-if nargout>2
-    [totinc,patchIncidence]=spatialWaveIncidence(x,onset_fixed);
-end
+% Apply the same component checks and plateau correction even to callers
+% requesting only the cumulative solution (no incidence outputs).
+[totinc,patchIncidence,x]=spatialWaveIncidence(x,onset_fixed);
 if nargout>4
     activation=struct('active',active,'nActive',sum(active),'nActiveAt',nActiveAt, ...
         'time',activationTimes,'predecessorCount',activationCounts, ...
@@ -308,6 +310,10 @@ timeinvasions=legacyTimes;
 Cinvasions=legacyCounts;
 
     function activatePatch(index)
+        if flag1~=0 && (~isfinite(Ks(index)) || Ks(index)<=IC(index))
+            error('SpatialWave:InvalidTrajectory', ...
+                'Capacity of component %d must exceed its seed at activation.',index);
+        end
         active(index)=true;
         activationTimes(index)=currentTime;
         activationCounts(index)=currentState(index-1);

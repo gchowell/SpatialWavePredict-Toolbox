@@ -18,23 +18,23 @@ def test_earlier_bounds_of_the_generalized_logistic_model():
 
 
 @pytest.mark.parametrize(
-    "flag1, p, a, K, q",
-    [(0, (0, 1), (1, 1), (1, 1), (0, 0)), (1, (0, 1), (1, 1), (20, 1e8), (0, 5)), (2, (0, 1), (0, 10), (20, 1e8), (0, 5)),
-     (3, (1, 1), (1, 1), (20, 1e8), (0, 5)), (4, (1, 1), (0, 10), (20, 1e8), (0, 5)), (5, (1, 1), (1, 1), (20, 1e8), (0, 5))],
+    "flag1, p, a",
+    [(0, (0, 1), (1, 1)), (1, (0, 1), (1, 1)), (2, (0, 1), (0, 10)),
+     (3, (1, 1), (1, 1)), (4, (1, 1), (0, 10)), (5, (1, 1), (1, 1))],
 )  # fmt: skip
-def test_bounds_of_every_growth_model(flag1, p, a, K, q):
+def test_bounds_of_every_growth_model(flag1, p, a):
     LB, UB, _, z0 = sw.spatialWaveSearchSpace(DATA, flag1, 0)
+    K = (1, 1) if flag1 == 0 else (4.000004, 177000)
+    q = (0, 0) if flag1 == 0 else (0, 5)
     assert (LB[1], UB[1]) == p and (LB[2], UB[2]) == a and (LB[3], UB[3]) == K and (LB[4], UB[4]) == q
     assert np.all(z0 >= LB) and np.all(z0 <= UB)
     assert LB[5:].tolist() == [0, 0] and UB[5:].tolist() == [0, 0]  # least squares: alpha and d fixed
-    if flag1 == 5:  # Gompertz has its own bounds of r
-        assert (LB[0], UB[0]) == (1e-4, 1e3)
-    elif flag1 == 3:  # logistic: a rate interval (rRateBounds)
+    if flag1 in (3, 5):  # logistic and Gompertz use rRateBounds
         assert (LB[0], UB[0]) == (1e-3, 10)
     elif flag1 == 4:  # Richards: the lower end of the rate interval
         assert (LB[0], UB[0]) == (1e-3, 500)
-    else:  # p estimated: count-scaled, at least 10 times the largest count
-        assert LB[0] == 0.025 and UB[0] == 500
+    else:
+        assert LB[0] == 1e-4 and UB[0] == 500
     with pytest.raises(SpatialWaveError) as e:
         sw.getSpatialWaveBounds(9, DATA, [0, 0], [0, 0])
     assert identifier_of(e) == "SpatialWave:InvalidModelFlag"
@@ -57,7 +57,7 @@ def test_seed_of_the_search():
 def test_settings_replace_bounds_and_scales():
     S = sw.spatialWaveFitSettings(dict(rUpperBoundFactor=0, KUB=5e6, pLB=1, pUB=1, qUB=2, logScaleK=False))
     LB, UB, isLog, z0 = sw.spatialWaveSearchSpace(DATA, 1, 0, S)
-    assert UB[0] == 30  # the earlier bound alone: 5*max(first two observations)
+    assert UB[0] == 300  # 50*max(first two observations) without the peak-based expansion
     assert UB[3] == 5e6 and UB[4] == 2
     assert LB[1] == UB[1] == z0[1] == 1
     assert not isLog[3] and isLog[0]
@@ -95,7 +95,7 @@ def test_unit_map_round_trip_and_fixed_entries():
     assert np.allclose(sw.spatialWaveUnitMap("toZ", u[0], m), z, rtol=1e-12)
     # log coordinates: the middle of the box is the geometric mean of the bounds
     middle = sw.spatialWaveUnitMap("toZ", np.full(5, 0.5), m)
-    assert middle[0] == pytest.approx(np.sqrt(0.025 * 500)) and middle[3] == pytest.approx(np.sqrt(20 * 1e8))
+    assert middle[0] == pytest.approx(np.sqrt(1e-4 * 500)) and middle[3] == pytest.approx(np.sqrt(4.000004 * 177000))
     assert middle[1] == pytest.approx(0.5) and middle[4] == pytest.approx(2.5)  # linear coordinates
     assert middle[2] == 1 and middle[6] == 0  # fixed entries keep the value of the seed
     # points outside the box are clipped
@@ -135,7 +135,7 @@ def test_start_points_cover_the_box_and_end_with_the_seed():
     for j in range(m.nFree):
         assert sorted(np.floor(U[:, j] * 40).astype(int).tolist()) == list(range(40))
     # r is sampled log-uniformly: about half of the points below the geometric mean of its bounds
-    assert 12 <= np.sum(starts[:40, 0] < np.sqrt(0.025 * 500)) <= 28
+    assert np.sum(starts[:40, 0] < np.sqrt(1e-4 * 500)) == 20
     sw.rng(3)
     assert np.array_equal(sw.spatialWaveStartPoints(m, 40, 2), starts)
 
@@ -198,32 +198,69 @@ def test_threshold_grid_of_the_quick_start(covid_series):
 # ---- r bounds by kernel (rBoundsByKernel, rRateBounds; revision SW-11) --------
 
 
-def test_rate_bounds_for_logistic_and_richards():
+def test_large_first_count_still_allows_slow_growth():
     y = np.array([21160.0, 17916.0, 25000.0, 40000.0])
-    count_lb, count_ub = np.mean(y[:2]) / 200, max(5 * 21160.0, 10 * 40000.0)
-    LB, UB, isLog, z0 = sw.spatialWaveSearchSpace(y, 3, 0)  # logistic: both ends
-    assert (LB[0], UB[0]) == (1e-3, 10) and isLog[0] and LB[0] <= z0[0] <= UB[0]
+    count_ub = max(50 * 21160.0, 10 * 40000.0)
+    for flag1 in (3, 5):
+        LB, UB, isLog, z0 = sw.spatialWaveSearchSpace(y, flag1, 0)
+        assert (LB[0], UB[0]) == (1e-3, 10) and isLog[0] and LB[0] <= z0[0] <= UB[0]
     LB, UB, _, _ = sw.spatialWaveSearchSpace(y, 4, 0)  # Richards: lower end only
     assert (LB[0], UB[0]) == (1e-3, count_ub)
-    for flag1 in (0, 1, 2):  # p estimated: count-scaled bounds, as before
-        LB, UB, _, _ = sw.spatialWaveSearchSpace(y, flag1, 0)
-        assert (LB[0], UB[0]) == (count_lb, count_ub)
-    LB, UB, _, _ = sw.spatialWaveSearchSpace(y, 5, 0)  # Gompertz: its own rate interval
-    assert (LB[0], UB[0]) == (1e-4, 1e3)
+    for flag1 in (0, 1, 2):
+        for settings in (None, dict(pLB=1, pUB=1)):
+            LB, UB, _, _ = sw.spatialWaveSearchSpace(y, flag1, 0, settings)
+            assert (LB[0], UB[0]) == (1e-4, count_ub)
+
+
+@pytest.mark.parametrize("flag1", range(6))
+def test_legacy_bounds_reproduce_the_previous_search_on_feasible_data(flag1):
+    opts = dict(legacyBounds=True, rUpperBoundFactor=0)
+    LB, UB, _, _ = sw.spatialWaveSearchSpace(DATA, flag1, 0, opts)
+    rates = [(0.025, 30)] * 3 + [(1e-3, 10), (1e-3, 30), (1e-4, 1e3)]
+    assert (LB[0], UB[0]) == rates[flag1]
+    assert (LB[3], UB[3]) == ((1, 1) if flag1 == 0 else (20, 1e8))
+
+
+@pytest.mark.parametrize("legacy", [False, True])
+def test_capacity_must_exceed_the_initial_state_even_with_overrides(legacy):
+    settings = dict(legacyBounds=legacy, KLB=0)
+    lb, ub, _, seed = sw.spatialWaveSearchSpace([60, 4, 1], 1, 0, settings)
+    assert lb[3] == 60.00006 and lb[3] <= seed[3] <= ub[3]
+    assert ub[3] == (1e8 if legacy else 65000)
+    # Three synchronous components can share the first count of 60.
+    lb, _, _, _ = sw.spatialWaveSearchSpace([60, 4, 1], 1, 0, settings, initialSeed=20)
+    assert lb[3] == 20.00002
+    with pytest.raises(SpatialWaveError) as exc:
+        sw.spatialWaveSearchSpace([60, 4, 1], 1, 0, dict(settings, KUB=60))
+    assert identifier_of(exc) == "SpatialWave:KBounds"
+    # The GGM ignores capacity overrides and keeps its unused placeholder.
+    lb, ub, _, _ = sw.spatialWaveSearchSpace([60, 4, 1], 0, 0, dict(settings, KUB=0))
+    assert lb[3] == ub[3] == 1
+
+
+def test_capacity_and_rate_limits_at_extreme_scales():
+    lb, ub, _, _ = sw.spatialWaveSearchSpace([0.25, 0.5], 1, 0)
+    assert lb[3] == 0.250001 and ub[3] == 1000
+    assert sw.spatialWaveSearchSpace([1, 2e6], 3, 0)[1][3] == 1e9
+    assert sw.spatialWaveSearchSpace([0, 0], 1, 0)[1][0] == 10
+    for seed in (-1, np.inf, np.nan, [1, 2]):
+        with pytest.raises(SpatialWaveError) as exc:
+            sw.spatialWaveSearchSpace(DATA, 1, 0, initialSeed=seed)
+        assert identifier_of(exc) == "SpatialWave:InvalidI0"
 
 
 def test_rate_bounds_settings():
     y = np.array([21160.0, 17916.0, 25000.0, 40000.0])
     S = sw.spatialWaveFitSettings(dict(rBoundsByKernel=False))
-    for flag1 in (3, 4):
+    for flag1 in (3, 4, 5):
         LB, UB, _, _ = sw.spatialWaveSearchSpace(y, flag1, 0, S)
-        assert (LB[0], UB[0]) == (np.mean(y[:2]) / 200, 400000.0)
+        assert (LB[0], UB[0]) == (np.mean(y[:2]) / 200, 50 * 21160.0)
     LB, UB, _, _ = sw.spatialWaveSearchSpace(y, 3, 0, sw.spatialWaveFitSettings(dict(rRateBounds=[1e-4, 20])))
     assert (LB[0], UB[0]) == (1e-4, 20)
     LB, UB, _, _ = sw.spatialWaveSearchSpace(y, 3, 0, sw.spatialWaveFitSettings(dict(rLB=0.05, rUB=2)))
     assert (LB[0], UB[0]) == (0.05, 2)  # rLB and rUB take precedence
     for bad in (dict(rRateBounds=[0, 1]), dict(rRateBounds=[2, 1]), dict(rRateBounds=[1]),
-                dict(rRateBounds=[1e-3, np.inf]), dict(rBoundsByKernel=2)):  # fmt: skip
+                dict(rRateBounds=[1e-3, np.inf]), dict(rBoundsByKernel=2), dict(legacyBounds=2)):  # fmt: skip
         with pytest.raises(SpatialWaveError):
             sw.spatialWaveFitSettings(bad)
 

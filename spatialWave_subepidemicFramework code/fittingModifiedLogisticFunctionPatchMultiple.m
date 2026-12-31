@@ -120,7 +120,6 @@ timevect=data1(:,1);
 I0=data(1); % initial condition
 
 % Same bounds, coordinate scales and fitted series as the search.
-[LB,UB,isLog]=spatialWaveSearchSpace(data,flag1,method1,fitSettings);
 [ydata,fitSeriesInfo]=spatialWaveFitSeries(data,smoothfactor1,method1,fitSettings);
 
 % Revision SW-5: day-of-week factors, as in the search. weekdayCurve is []
@@ -132,6 +131,10 @@ weekdayCurve=spatialWaveWeekdayCurve(weekday,length(data));
 if ~isempty(weekdayCurve)
     I0=I0/weekdayCurve(1);
 end
+
+initialSeed=I0;
+if onset_fixed==1, initialSeed=I0/npatches_fixed; end
+[LB,UB,isLog]=spatialWaveSearchSpace(data,flag1,method1,fitSettings,initialSeed);
 
 % Explicit fit context: the objective reads nothing from globals. The decline
 % family of the selected model, RMSES(index1,3), is part of it.

@@ -54,5 +54,5 @@ def test_capacity_is_only_approached_from_below():
     # seed is an immediate crossing even for a bounded model.
     for flag, initial, threshold, expected in [(0, 1., 100., 99.), (3, 100., 100., 0.)]:
         *_, act = sw.simulateSpatialWave(np.arange(0., 151., 10.), initial, 2, 0,
-                                         threshold, flag, 1, 1., 0., 1., 100., 0.)
+                                         threshold, flag, 1, 1., 0., 1., 101., 0.)
         assert abs(act.time[1] - expected) < 1.e-7

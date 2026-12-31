@@ -37,7 +37,7 @@ function [fvalAdjust,info] = spatialWaveAICcAdjustment(method1,ydata,firstFitted
 %   parameter vector, so it carries no information about the parameters and
 %   is not counted in the sample size (nEff = n - 1 in getAICc.m). Its term is
 %   taken out of fval as well, evaluated by getSpatialWaveObjective.m, the
-%   function that computed fval (a fitted value of 0 is replaced by 0.001):
+%   function that computed fval (an observed and fitted zero contribute zero):
 %       method1 = 0        (y1 - f1)^2
 %       method1 = 6        abs(y1 - f1)
 %       method1 = 1        f1 - y1*log(f1)
@@ -60,8 +60,8 @@ end
 if ~(isnumeric(ydata) && isreal(ydata) && isvector(ydata) && ~isempty(ydata) && all(isfinite(ydata(:))))
     error('SpatialWave:AICcAdjustment','ydata must be a nonempty finite real vector.');
 end
-if ~(isnumeric(firstFitted) && isreal(firstFitted) && isscalar(firstFitted) && isfinite(firstFitted))
-    error('SpatialWave:AICcAdjustment','firstFitted must be one finite real number.');
+if ~(isnumeric(firstFitted) && isreal(firstFitted) && isscalar(firstFitted) && isfinite(firstFitted) && firstFitted>=0)
+    error('SpatialWave:AICcAdjustment','firstFitted must be finite and nonnegative.');
 end
 if nargin<4 || isempty(alpha)
     alpha=0;
@@ -73,9 +73,6 @@ end
 y=double(full(ydata(:)));
 y1=y(1);
 f1=double(full(firstFitted));
-if f1==0
-    f1=0.001; % the objective's own replacement of a zero fitted value
-end
 
 logFactorialTerm=0;
 if any(method1==[1 3 4 5])

@@ -20,5 +20,6 @@ function revision = spatialWaveFitRevision()
 % SW-15 fixes GGM activation, conditional NB fitting and AICc parameter counts.
 % SW-16 adds optional local threshold refinement and a replay of the component cap.
 % SW-17 locates activations independently of the observation grid.
-revision = 'SW-17';
+% SW-18 aligns growth bounds, validates active capacities and preserves zeros.
+revision = 'SW-18';
 end

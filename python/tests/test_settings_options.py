@@ -25,7 +25,7 @@ def test_built_in_defaults_and_shipped_settings():
     assert (S.notIdentifiedRatio, S.weaklyIdentifiedPII, S.tradeoffCorrelation) == (0.5, 1, 0.9)
     assert (S.modelErrorIntervals, S.modelErrorWindow, S.modelErrorMinErrors, S.modelErrorMaxScale) == (False, 3, 10, 20)
     assert S.rBoundsByKernel is True and S.rRateBounds == (1e-3, 10)
-    assert len(S) == 46
+    assert S.legacyBounds is False and len(S) == 47
     assert not S.adaptiveThreshold and not S.plotThresholdSensitivity and S.checkPatchLimit
     assert (S.refineMaxMinima, S.refineMaxRounds, S.refineAICcTol, S.refineOnsetTol) == (3, 10, .01, .1)
     # with nothing passed, the settings of options_fit_settings_sw apply, as the shipped MATLAB file does
@@ -33,7 +33,7 @@ def test_built_in_defaults_and_shipped_settings():
     assert shipped.modelErrorIntervals and not shipped.weekdayAdjustment and not shipped.useParallel
     assert sw.options_fit_settings_sw() == dict(useParallel=False, weekdayAdjustment=False, modelErrorIntervals=True)
     assert sw.options_fit_settings_sw_example() == {}
-    assert sw.spatialWaveFitRevision() == "SW-17"
+    assert sw.spatialWaveFitRevision() == "SW-18"
 
 
 def test_overrides_from_a_dict_or_a_function():
@@ -67,9 +67,13 @@ def test_invalid_fit_settings_are_refused(override):
 
 
 def test_fit_signature_compares_only_what_shapes_a_fit():
-    saved = dict(fitRevision="SW-17", fitSettings=dict(sw.spatialWaveFitSettings()))
+    saved = dict(fitRevision="SW-18", fitSettings=dict(sw.spatialWaveFitSettings()))
     assert sw.spatialWaveFitSignature(saved) == (True, [])
-    assert not sw.spatialWaveFitSignature(dict(saved, fitRevision="SW-16"))[0]
+    assert not sw.spatialWaveFitSignature(dict(saved, fitRevision="SW-17"))[0]
+    assert not sw.spatialWaveFitSignature(saved, dict(legacyBounds=True))[0]
+    old = dict(saved["fitSettings"])
+    del old["legacyBounds"]
+    assert not sw.spatialWaveFitSignature(dict(saved, fitSettings=old))[0]
     # settings of reports, scores and the pool do not make a fit out of date
     for change in (dict(useParallel=True), dict(baselineWindow=14), dict(notIdentifiedRatio=0.8),
                    dict(modelErrorIntervals=False), dict(PIIscale=[1, 1, 1, 1, 1, 1, 1]), dict(tradeoffCorrelation=0.5)):  # fmt: skip
@@ -78,15 +82,15 @@ def test_fit_signature_compares_only_what_shapes_a_fit():
     assert not same and why == ["setting KUB was zeros(0,0), now 5000000", "setting thresholdLowPoints was 6, now 0"]
     # a fit of an earlier fit revision holds the earlier AICc and is out of date
     same, why = sw.spatialWaveFitSignature(dict(saved, fitRevision="SW-2"))
-    assert not same and why == ["fit revision SW-2, now SW-17"]
+    assert not same and why == ["fit revision SW-2, now SW-18"]
     same, why = sw.spatialWaveFitSignature(dict(M=300))
     assert not same and "does not record its revision" in why[0]
     assert not sw.spatialWaveFitSignature(None)[0]
     # a fit saved before the day-of-week setting existed counts as made without it
     older = dict(saved["fitSettings"])
     del older["weekdayAdjustment"]
-    assert sw.spatialWaveFitSignature(dict(fitRevision="SW-17", fitSettings=older))[0]
-    same, why = sw.spatialWaveFitSignature(dict(fitRevision="SW-17", fitSettings=older), dict(weekdayAdjustment=True))
+    assert sw.spatialWaveFitSignature(dict(fitRevision="SW-18", fitSettings=older))[0]
+    same, why = sw.spatialWaveFitSignature(dict(fitRevision="SW-18", fitSettings=older), dict(weekdayAdjustment=True))
     assert not same and why == ["setting weekdayAdjustment was false, now true"]
 
 
@@ -94,7 +98,7 @@ def test_fit_settings_survive_storage_in_a_mat_file(tmp_path):
     settings = sw.spatialWaveFitSettings(dict(KUB=5e6, rngSeed=None, optimOptions=dict(FunctionTolerance=1e-8),
                                               PIIscale=[1, 0, np.nan, 1, 0, np.nan, np.nan]))  # fmt: skip
     path = str(tmp_path / "s.mat")
-    save_mat(path, dict(fitSettings=dict(settings), fitSettingsJSON=to_json(dict(settings)), fitRevision="SW-17"))
+    save_mat(path, dict(fitSettings=dict(settings), fitSettingsJSON=to_json(dict(settings)), fitRevision="SW-18"))
     raw = load_mat(path)
     exact = from_json(raw.fitSettingsJSON)
     assert sw.spatialWaveFitSignature(dict(fitRevision=raw.fitRevision, fitSettings=exact), settings) == (True, [])
@@ -134,6 +138,8 @@ def test_quick_start_options():
 def test_rules_of_options_m():
     o = sw.options()
     assert [o.replace(method1=m).dist1 for m in (1, 3, 4, 5, 6)] == [1, 3, 4, 5, 6]
+    assert o.replace(method1=6, dist1=1).dist1 == 1
+    assert o.replace(method1=6, dist1=6).dist1 == 6
     assert o.replace(method1=0, dist1=2).dist1 == 2 and o.replace(method1=2, dist1=1).dist1 == 1  # as given
     assert o.replace(npatches_fixed=1).topmodelsx == 1
     assert o.replace(typedecline2=2).typedecline2 == [2] and o.replace(typedecline2=(1, 2)).typedecline2 == [1, 2]

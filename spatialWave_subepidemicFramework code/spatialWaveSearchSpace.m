@@ -1,6 +1,6 @@
-function [LB,UB,isLog,z0] = spatialWaveSearchSpace(data,flag1,method1,settings)
+function [LB,UB,isLog,z0] = spatialWaveSearchSpace(data,flag1,method1,settings,initialSeed)
 %SPATIALWAVESEARCHSPACE Bounds, coordinate scales and seed of the fit.
-%   [LB,UB,isLog,z0] = spatialWaveSearchSpace(data,flag1,method1,settings)
+%   [LB,UB,isLog,z0] = spatialWaveSearchSpace(data,flag1,method1,settings,initialSeed)
 %
 %   Layout of every vector: [r p a K q alpha d], 7 entries.
 %
@@ -9,21 +9,12 @@ function [LB,UB,isLog,z0] = spatialWaveSearchSpace(data,flag1,method1,settings)
 %   method1   estimation method, 0 to 6
 %   settings  spatialWaveFitSettings.m (optional)
 %
-%   LB, UB  The bounds the toolbox used before (getSpatialWaveBounds.m, and
-%           for alpha and d the bounds of the search), with one exception:
-%           the upper bound of r is never below settings.rUpperBoundFactor
-%           (default 10) times the largest count. The earlier bound, 5 times
-%           the larger of the first two observations, depends on how the
-%           series happens to start (5 for a series that starts with 1, 0)
-%           and can be reached by a fit with a small p, which needs a large
-%           r. The Gompertz bounds of r (1e-4 to 1e3) are not changed.
-%           With settings.rBoundsByKernel (default true) the logistic and
-%           Richards models, whose p is fixed at 1, take r from
-%           settings.rRateBounds (default [1e-3 10] per time step): logistic
-%           both ends, Richards the lower end only. rUpperBoundFactor = 0
-%           with rBoundsByKernel = false gives the earlier bounds exactly.
-%           The settings rLB ... qUB replace a bound; a lower bound equal to
-%           its upper bound fixes the parameter. Reversed bounds are an error.
+%   initialSeed  initial state of the first patch (default first count).
+%           For a joint search, use the smallest such state across candidates.
+%   LB, UB  SW-18 uses the growth bounds of SubEpiPredict m8. legacyBounds
+%           restores SW-17 limits subject to capacity feasibility. Explicit
+%           bounds take precedence subject to the same constraint. Each
+%           activated patch must also satisfy its own capacity constraint.
 %   isLog   true for the coordinates searched on a log scale: r, K and
 %           alpha, when the setting is on, the lower bound is positive and
 %           the parameter is free. With K between 20 and 1e8 on a linear
@@ -59,24 +50,30 @@ switch method1
 end
 [LB,UB] = getSpatialWaveBounds(flag1,data,LBe,UBe);
 
-% the upper bound of r follows the size of the counts
-if flag1~=5 && settings.rUpperBoundFactor>0
-    UB(1) = max(UB(1),settings.rUpperBoundFactor*max(abs(data)));
+% SW-18. A large first count must still allow slow growth near p=1.
+legacy = isfield(settings,'legacyBounds') && settings.legacyBounds;
+peak = max(abs(data));
+if legacy
+    if flag1~=5, UB(1) = max(UB(1),settings.rUpperBoundFactor*peak); end
+else
+    first = abs(data(1:min(2,end)));
+    LB(1) = mean(first)/200;
+    if flag1<=2, LB(1) = 1e-4; end
+    UB(1) = max(50*max(first),settings.rUpperBoundFactor*max(1,peak));
 end
-
-% Logistic and Richards (p fixed at 1): r is a rate per time step, while the
-% bounds above are counts (r has units cases^(1-p)/time only when p is free).
-% For a window that starts with large counts the count-scaled lower bound
-% excludes every plausible rate (r >= 100 per step for first counts near
-% 20000), and the fit escapes to a single sub-epidemic far smaller than the
-% cases already observed. With settings.rBoundsByKernel these two models take
-% settings.rRateBounds instead: both ends for the logistic model, the lower
-% end only for Richards, whose r trades off against a as a -> 0. The Gompertz
-% interval (1e-4 to 1e3) is a rate interval already. (Revision SW-11.)
-if isfield(settings,'rBoundsByKernel') && settings.rBoundsByKernel && any(flag1==[3 4])
+if settings.rBoundsByKernel && (any(flag1==[3 4]) || (flag1==5 && ~legacy))
     LB(1) = settings.rRateBounds(1);
-    if flag1==3
-        UB(1) = settings.rRateBounds(2);
+    if flag1~=4, UB(1) = settings.rRateBounds(2); end
+end
+if flag1~=0
+    if nargin<5 || isempty(initialSeed), initialSeed = data(1); end
+    if ~(isnumeric(initialSeed) && isreal(initialSeed) && isscalar(initialSeed) && isfinite(initialSeed) && initialSeed>=0)
+        error('SpatialWave:InvalidI0','Initial state must be finite and nonnegative.');
+    end
+    feasibleK = initialSeed + 1e-6*max(1,initialSeed);
+    if ~legacy
+        LB(4) = feasibleK;
+        UB(4) = min(1e9,1e3*max(1,sum(abs(data))));
     end
 end
 
@@ -88,6 +85,12 @@ for k = 1:numel(names)
     upper = settings.([names{k} 'UB']);
     if ~isempty(lower), LB(k) = lower(1); end
     if ~isempty(upper), UB(k) = upper(1); end
+end
+if flag1~=0
+    LB(4) = max(LB(4),feasibleK);
+    if UB(4)<feasibleK
+        error('SpatialWave:KBounds','KUB must be at least %.16g (initial state plus gap).',feasibleK);
+    end
 end
 if any(~isfinite(LB)) || any(~isfinite(UB)) || any(LB>UB)
     error('SpatialWave:ReversedBounds', ...
