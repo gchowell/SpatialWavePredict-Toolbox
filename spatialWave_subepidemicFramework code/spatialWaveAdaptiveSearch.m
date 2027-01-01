@@ -39,10 +39,12 @@ rng(seeds(2),'twister');
 [ranks,params,~,check]=repeatFits(ranks,params,infos,trials,accepted,order(1),2,ctx,settings);
 trace=[trace;check];
 if ~check(end)
+    % MATLAB warning requires a scalar argument for each numeric placeholder.
     warning('SpatialWave:UnstableOptimization', ...
         ['Independent verification did not confirm the winner (cap %g, family %g, threshold %g). ' ...
          'Scores %g and %g, last onsets %g and %g, active counts %g and %g. ' ...
-         'The best valid fit was retained. Review multiStartDiagnostics.'],check(2:10));
+         'The best valid fit was retained. Review multiStartDiagnostics.'], ...
+        check(2),check(3),check(4),check(5),check(6),check(7),check(8),check(9),check(10));
 end
 end
 
