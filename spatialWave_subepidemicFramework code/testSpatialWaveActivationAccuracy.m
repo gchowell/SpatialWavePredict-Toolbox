@@ -55,6 +55,11 @@ end
 function checkKernels()
 % Compare time-to-threshold formulas against the actual derivative for
 % all kernels, including zero and unit growth exponents.
+% On a long plateau ode15s can briefly overshoot K and settle back.
+% Resolve this fixture more accurately than the production decline guard.
+% The 13-fit replay above still uses the toolbox defaults.
+plateauOptions=odeset(spatialWaveOdeOptions(),'RelTol',1e-10,'AbsTol',1e-12, ...
+    'InitialStep',1e-6,'MaxStep',1);
 for flag=0:5
     for p=[0 .8 1]
         r=.55; K=120; a=.7;
@@ -66,8 +71,12 @@ for flag=0:5
     if flag>0
         % A simulation from below cannot reach its asymptote. Numerical
         % overshoot must not activate a successor even over a long horizon.
-        [~,~,~,~,act]=simulateSpatialWave(0:10:150,1,3,0,100,flag,1,.9,.85,1.2,100,.2);
-        assert(act.nActive==1 && all(isnan(act.time(2:end))));
+        assert(isinf(spatialWaveActivationDelay(1,100,.9,.85,1.2,100,flag)), ...
+            'Reaching capacity from below must take infinite time (flag %d).',flag);
+        [~,~,~,~,act]=simulateSpatialWave(0:10:150,1,3,0,100,flag,1,.9,.85,1.2,100,.2, ...
+            plateauOptions);
+        assert(act.nActive==1 && all(isnan(act.time(2:end))), ...
+            'Unexpected successor at the capacity threshold (flag %d).',flag);
     end
 end
 assert(isinf(spatialWaveActivationDelay(1,20,0,.7,1,100,1)));
