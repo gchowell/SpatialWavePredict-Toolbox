@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import json
 import os
+from calendar import monthrange
 
 import numpy as np
 from scipy.io import loadmat, savemat
@@ -62,16 +63,51 @@ def load_area_series(filename, outbreak1, cumulative1, input_dir="./input"):
     return data1, ncols
 
 
-def snapshot_rows(first_date, DT, stamp, actual_rows=None):
-    """Number of observation rows through a daily, weekly or annual target key."""
+def _annual_date(stamp):
+    """Validate before using datenum, which normalizes impossible calendar dates."""
+    try:
+        if isinstance(stamp, str):
+            number = datenum(stamp)
+            valid = _datestr(number) == stamp
+        elif np.isscalar(stamp):
+            number = int(stamp)
+            valid = number == stamp
+        else:
+            parts = np.asarray(stamp).ravel()
+            number = datenum(parts)
+            valid = (parts.size in (3, 6) and np.all(parts[3:] == 0)
+                     and np.array_equal(parts[:3], datevec(number)))
+        if valid:
+            return number, datevec(number)
+    except (TypeError, ValueError, IndexError, OverflowError):
+        pass
+    raise SpatialWaveError("SpatialWave:SnapshotDateMismatch", "Annual dates must be valid whole calendar dates.")
+
+
+def snapshot_rows(first_date, DT, stamp, actual_rows=None, *, publication=False):
+    """Count observations before trimming. Only an annual publication may lag the observation grid."""
     if DT == 365:
-        rows = datevec(datenum(stamp))[0] - int(first_date[0]) + 1
+        _, (start, month, day) = _annual_date(first_date)
+        number, (year, _, _) = _annual_date(stamp)
+        # Anchor every year to the first row, so leap-day series return to February 29.
+        anniversary = datenum(year, month, min(day, monthrange(year, month)[1]))
+        if not publication and number != anniversary:
+            raise SpatialWaveError(
+                "SpatialWave:SnapshotDateMismatch",
+                "Forecast date %s is off the annual observation grid. Use %s for this year."
+                % (_datestr(number), _datestr(anniversary)),
+            )
+        rows = year - start + 1 - int(number < anniversary)
     else:
         elapsed = datenum(stamp) - datenum(first_date)
         if elapsed % DT:
             raise SpatialWaveError("SpatialWave:SnapshotDateMismatch", "Snapshot date is off the observation grid.")
         rows = elapsed // DT + 1
-    if actual_rows is not None and actual_rows != rows:
+    if actual_rows is not None and publication and DT == 365:
+        if actual_rows > rows:
+            raise SpatialWaveError("SpatialWave:SnapshotDateMismatch",
+                                   f"Annual publication contains {actual_rows} rows but only {rows} have elapsed.")
+    elif actual_rows is not None and actual_rows != rows:
         raise SpatialWaveError("SpatialWave:SnapshotDateMismatch",
                                f"Snapshot {stamp} contains {actual_rows} rows but its calendar requires {rows}.")
     return int(rows)
@@ -84,7 +120,7 @@ def getData(cumulative1, cadtemporal, caddisease, datatype, cadregion, DT, datev
     Port of ``getData.m``. The file is the one dated ``datevecend1``. For
     daily and weekly data the result holds the ``forecastingperiod`` values
     that start at the date ``date1`` (``[yyyy, mm, dd]``, the first forecast
-    date); for yearly data, the values after the year ``date1[0]``. With
+    date); for yearly data, the values after the annual observation ``date1``. With
     ``forecastingperiod = 0`` the result is empty. Targets beyond the verification
     snapshot have NaN observations.
     """
@@ -95,8 +131,8 @@ def getData(cumulative1, cadtemporal, caddisease, datatype, cadregion, DT, datev
     )
     data1, _ = load_area_series(filename1, outbreak1, cumulative1, input_dir)
     forecastingperiod = int(forecastingperiod)
-    snapshot_rows(datevecfirst1, DT, datevecend1, data1.size)
-    # Annual callers pass the origin year. Other callers pass the first target date.
+    snapshot_rows(datevecfirst1, DT, datevecend1, data1.size, publication=True)
+    # Annual callers pass the exact origin. Other callers pass the first target date.
     first = snapshot_rows(datevecfirst1, DT, date1) - int(DT != 365)
     if first < 0:
         raise SpatialWaveError("SpatialWave:SnapshotDateMismatch", "Forecast target precedes the first observation.")

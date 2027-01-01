@@ -13,9 +13,9 @@ Figures are numbered as in MATLAB and are never shown by the functions: call
 
 from __future__ import annotations
 
-import os
-
 import numpy as np
+
+from ._exports import RunExport
 
 from .aicc import criterion_labels, spatialWaveErrorStructure
 from .errors import SpatialWaveError, spatialWaveWarning
@@ -28,10 +28,12 @@ from .figures import (
     plot_curves,
     spatialWavePanelGrid,
 )
+from .fit_guard import read_completed_fit
 from .forecast import DOUBLING_NAMES, _doubling_summary, _load_rank, _score_figure
 from .identifiability import spatialWavePrintPII, spatialWaveSavedIdentifiability, spatialWaveStructuralDiagnostics
 from .io import OutputNames, writetable
 from .likelihood import getSpatialWaveObjective
+from .parameters import parameter_mask
 from .model import (
     getsubepidemicsizesFinite,
     simulateSpatialWave,
@@ -42,7 +44,7 @@ from .optionsets import options as default_options
 from .optionsets import options_forecast as default_options_forecast
 from .optionsets import options_Rt_sw as default_options_Rt
 from .optionsets import resolve_options
-from .ranking import assertSpatialWaveFitIdentity, loadSpatialWaveFinalRanking
+from .ranking import assertSpatialWaveFitIdentity
 from .rt import spatialWaveRt
 from .scores import _clip0, computeforecastperformance, computeWIS
 from .settings import resolve_fit_settings
@@ -80,8 +82,13 @@ def plotFit_SW_subepidemicFramework(
     output_dir="./output",
     plot=True,
     verbose=True,
+    *,
+    input_dir="./input",
 ):
     """Plot the fit of the ranked models and write their parameter tables.
+
+    Use the same ``input_dir`` as the fit to check for corrections to the
+    calibration counts. The saved calibration is used if the file is absent.
 
     Port of ``plotFit_SW_subepidemicFramework.m``. Run
     :func:`Run_SW_subepidemicFramework` with the same options first.
@@ -119,7 +126,9 @@ def plotFit_SW_subepidemicFramework(
     flag1 = opts.flag1
 
     names = OutputNames(opts, outbreakx, caddate1, output_dir)
-    finalRanking = loadSpatialWaveFinalRanking(names.abc_mat())
+    finalRanking = read_completed_fit(names, opts, input_dir)
+    archive = RunExport(output_dir, "fit-report", finalRanking.fitRunId)
+    issued = OutputNames(opts, outbreakx, caddate1, archive.folder)
     topmodels1 = list(range(1, min(opts.topmodelsx, finalRanking.numModels) + 1))
 
     MAES, MSES, PIS, WISS = [], [], [], []
@@ -163,38 +172,28 @@ def plotFit_SW_subepidemicFramework(
 
         timevect = data1[:, 0]
 
-        cis = [_ci(Phatss[:, k]) for k in range(7)]  # r p a K q alpha d
         support = piiOne.structural if piiOne is not None else spatialWaveStructuralDiagnostics(S.fitResult)
-        has_decline = support.qStatus == "conditional"
-        if flag1 == 0:
-            cis[3] = [np.nan] * 3
-        if not has_decline:
-            cis[4] = [np.nan] * 3
-        param_r, param_p, param_a, param_K0, param_q, param_alpha, param_d = cis
-        for name, ci in zip(("r", "p", "a", "K0", "q", "alpha", "d"), cis):
+        used = parameter_mask(flag1, method1, patchCap)
+        used[4] = used[4] and support.qStatus == "conditional"
+        cis = [_ci(Phatss[:, k]) if used[k] else [np.nan] * 3 for k in range(7)]
+        for name, ci in zip(param_rows, cis):
             param_rows[name].append([rank1] + ci)
-        # Monte Carlo standard errors of the bootstrap means
-        if M > 1:
-            MCSES.append([rank1] + [float(np.std(Phatss[:, k], ddof=1) / np.sqrt(M)) for k in range(7)])
-        else:
-            MCSES.append([rank1] + [0.0] * 7)
+        # Keep the same CSV columns, without reporting simulator placeholders.
+        mcse = np.std(Phatss, axis=0, ddof=1) / np.sqrt(M) if M > 1 else np.zeros(7)
+        mcse[~used] = np.nan
+        MCSES.append([rank1] + mcse.tolist())
 
-        if not has_decline:
-            MCSES[-1][5] = np.nan  # rank followed by the seven parameter columns
-
-        if flag1 == 0:
-            MCSES[-1][4] = np.nan
-
-        cad1 = _label("r", param_r, 2)
-        cad2 = _label("p", param_p, 2)
-        cad4 = "K (not applicable)" if flag1 == 0 else _label("K", param_K0, 3)
-        cad5 = _label("q", param_q, 3) if has_decline else "q (%s)" % support.qStatus
+        titles = []
+        for k, name in enumerate(("r", "p", "a", "K", "q")):
+            status = support.qStatus if k == 4 else "not applicable"
+            titles.append(_label(name, cis[k], 2 if k < 3 else 3) if used[k] else "%s (%s)" % (name, status))
+        cad1, cad2, _, cad4, cad5 = titles
         if verbose:
-            print("Ranked model %d: %s  %s  %s  %s  %s" % (rank1, cad1, cad2, _label("a", param_a, 2), cad4, cad5))
-            if method1 in (3, 4, 5):
-                print("  %s" % _label("alpha", param_alpha, 3))
-            if method1 == 5:
-                print("  %s" % _label("d", param_d, 3))
+            print("Ranked model %d: %s" % (rank1, "  ".join(titles)))
+            if used[5]:
+                print("  %s" % _label("alpha", cis[5], 3))
+            if used[6]:
+                print("  %s" % _label("d", cis[6], 3))
 
         # <========================================================================================>
         # <======================= Simulate the curve of every bootstrap refit ====================>
@@ -226,7 +225,7 @@ def plotFit_SW_subepidemicFramework(
                 ((0, cad1, 120, "r"), (1, cad2, 120, "p"), (3, cad4, 120, "K"), (4, cad5, 200, "q"))
             ):
                 ax = fig.add_subplot(2, 4, k + 1)
-                if (column == 4 and not has_decline) or (column == 3 and flag1 == 0):
+                if not used[column]:
                     ax.set_title(label)
                     ax.set_axis_off()
                     continue
@@ -292,7 +291,7 @@ def plotFit_SW_subepidemicFramework(
                 "Doubling time of ranked model %d, mean (95%% CI): %.4g (%.4g, %.4g)"
                 % (rank1, param_doubling[0], param_doubling[1], param_doubling[2])
             )
-        writetable(names.csv("doublingTimes-ranked(%s)" % num2str(rank1)), seq_doublingtimes, DOUBLING_NAMES)
+        writetable(issued.csv("doublingTimes-ranked(%s)" % num2str(rank1)), seq_doublingtimes, DOUBLING_NAMES)
 
         # <========================================================================================>
         # <================= Number of sub-epidemics and size of the epidemic wave ================>
@@ -361,7 +360,7 @@ def plotFit_SW_subepidemicFramework(
     # <============= Save file with top-ranked models' performance metrics (calibration) ===========>
     # <=============================================================================================>
     performance = np.column_stack([ranks, MAES, MSES, PIS, WISS, AICc_rank1[:, 1], relativelik_rank1[:, 1]])
-    writetable(names.csv("performance-calibration-topRanked"), performance,
+    writetable(issued.csv("performance-calibration-topRanked"), performance,
                ["i_th-ranked model", "MAE", "MSE", "Coverage 95%PI", "WIS", labels.score, labels.support])  # fmt: skip
 
     if plot:
@@ -369,9 +368,9 @@ def plotFit_SW_subepidemicFramework(
         fig.clf()
         for k, (name, label) in enumerate((("r", "r"), ("p", "p"), ("a", "a"), ("K0", "$K_0$"), ("q", "q"))):
             ax = fig.add_subplot(3, 2, k + 1)
-            if name == "q" and not np.isfinite(P[name][:, 1]).any():
+            if not np.isfinite(P[name][:, 1]).any():
                 ax.set_axis_off()
-                ax.set_title("q (unavailable)")
+                ax.set_title("q (unavailable)" if name == "q" else "%s (not applicable)" % label)
                 continue
             ax.plot(P[name][:, 0], P[name][:, 1:], "-o", linewidth=2)
             ax.set_xlabel("Rank among selected refits", fontsize=fs)
@@ -403,13 +402,14 @@ def plotFit_SW_subepidemicFramework(
         blocks += ["alpha", "d"]
     rollparams = np.column_stack([ranks] + [P[name][:, 1:] for name in blocks])
     parameterNames = ["i_th-ranked model"] + ["%s %s" % (name, what) for name in blocks for what in ("mean", "LB", "UB")]
-    writetable(names.csv("parameters-topRanked"), rollparams, parameterNames)
-    writetable(names.csv("MCSES-topRanked"), MCSES[:, : 1 + len(blocks)],
+    writetable(issued.csv("parameters-topRanked"), rollparams, parameterNames)
+    writetable(issued.csv("MCSES-topRanked"), MCSES[:, : 1 + len(blocks)],
                ["i_th-ranked model"] + ["%s MCSE" % name for name in blocks])  # fmt: skip
     with np.errstate(divide="ignore", invalid="ignore"):
         SCIs = np.column_stack([ranks] + [np.log10(P[name][:, 3] / P[name][:, 2]) for name in blocks])
-    writetable(names.csv("SCIs-topRanked"), SCIs, ["i_th-ranked model"] + ["%s SCI" % name for name in blocks])
+    writetable(issued.csv("SCIs-topRanked"), SCIs, ["i_th-ranked model"] + ["%s SCI" % name for name in blocks])
 
+    archive.publish(area=outbreakx, origin=caddate1, calibrationWIS="bootstrap fit")
     return performance
 
 
@@ -425,8 +425,13 @@ def plotRankings_SW_subepidemicFramework(
     output_dir="./output",
     plot=True,
     verbose=True,
+    *,
+    input_dir="./input",
 ):
     """Plot the ranked models with their sub-epidemic profiles.
+
+    Use the same ``input_dir`` as the fit to check for corrections to the
+    calibration counts. The saved calibration is used if the file is absent.
 
     Port of ``plotRankings_SW_subepidemicFramework.m``. Run
     :func:`Run_SW_subepidemicFramework` with the same options first.
@@ -445,7 +450,9 @@ def plotRankings_SW_subepidemicFramework(
     outbreakx, caddate1 = _area_and_date(opts, outbreakx_pass, caddate1_pass)
     names = OutputNames(opts, outbreakx, caddate1, output_dir)
 
-    finalRanking = loadSpatialWaveFinalRanking(names.abc_mat())
+    finalRanking = read_completed_fit(names, opts, input_dir)
+    archive = RunExport(output_dir, "ranking", finalRanking.fitRunId)
+    issued = OutputNames(opts, outbreakx, caddate1, archive.folder)
     labels = criterion_labels(finalRanking.fits[0].method)
     RMSES = finalRanking.RMSES
     relativelik_i = finalRanking.relativelik_i
@@ -528,7 +535,8 @@ def plotRankings_SW_subepidemicFramework(
             for fit in fits
         ]
         table = np.column_stack((table, valid))
-    writetable(names.csv(labels.score + "-topRanked"), table, columns)
+    writetable(issued.csv(labels.score + "-topRanked"), table, columns)
+    archive.publish(area=outbreakx, origin=caddate1)
     return AICcs, RelLik
 
 
@@ -685,8 +693,13 @@ def plotReproductionNumber_SW(
     output_dir="./output",
     plot=True,
     verbose=True,
+    *,
+    input_dir="./input",
 ):
     """Effective reproduction number of the ranked models.
+
+    Use the same ``input_dir`` as the fit to check for corrections to the
+    calibration counts. The saved calibration is used if the file is absent.
 
     Port of ``plotReproductionNumber_SW.m``. Reads the fit that
     :func:`Run_SW_subepidemicFramework` saved and computes, for every ranked
@@ -727,13 +740,9 @@ def plotReproductionNumber_SW(
     opts = opts.replace(dist1=spatialWaveErrorStructure(opts.method1, opts.dist1))
     names = OutputNames(opts, outbreakx, caddate1, output_dir)
 
-    if not os.path.isfile(names.ranked_mat(1)):
-        raise SpatialWaveError(
-            "SpatialWave:RtFitNotFound",
-            "No fit was found for the settings in options.m and the date %s (file %s). "
-            "Run Run_SW_subepidemicFramework first, or check npatches_fixed, typedecline2, smoothfactor1, method1 "
-            "and calibrationperiod1." % (caddate1, names.ranked_mat(1)),
-        )
+    finalRanking = read_completed_fit(names, opts, input_dir)
+    archive = RunExport(output_dir, "rt", finalRanking.fitRunId)
+    issued = OutputNames(opts, outbreakx, caddate1, archive.folder)
 
     if verbose:
         print(
@@ -754,10 +763,9 @@ def plotReproductionNumber_SW(
 
     summary = []
     results = []
-    for rank1 in range(1, opts.topmodelsx + 1):
-        if not os.path.isfile(names.ranked_mat(rank1)):
-            break  # fewer ranked models were saved than topmodelsx
+    for rank1 in range(1, min(opts.topmodelsx, finalRanking.numModels) + 1):
         S = _load_rank(names, rank1)
+        assertSpatialWaveFitIdentity(S.raw, rank1, finalRanking)
         fit = dict(
             Phatss=S.Phatss, P0=S.P0, data1=S.data1, patchCap=S.fitResult.patchCap if "fitResult" in S else S.patchCap,
             onset_fixed=S.get("onset_fixed", opts.onset_fixed), onset_thr=S.onset_thr,
@@ -770,7 +778,7 @@ def plotReproductionNumber_SW(
             [out.time, out.calibration.astype(float), out.estimate, out.median, out.LB, out.UB, out.aboveOne]
         )
         writetable(
-            names.csv("Rt-ranked(%s)" % num2str(rank1), forecastingperiod), table,
+            issued.csv("Rt-ranked(%s)" % num2str(rank1), forecastingperiod), table,
             ["time", "calibration period (1/0)", "Rt of the ranked fit", "Rt median", "Rt 95% LB", "Rt 95% UB",
              "share of refits with Rt above 1"],
         )  # fmt: skip
@@ -795,7 +803,7 @@ def plotReproductionNumber_SW(
 
     summary = np.array(summary, dtype=float).reshape(-1, 13)
     writetable(
-        names.csv("Rt-summary", forecastingperiod), summary,
+        issued.csv("Rt-summary", forecastingperiod), summary,
         ["ranked model", "calibration end (time)", "Rt fit", "Rt median", "Rt 95% LB", "Rt 95% UB", "share above 1",
          "last time", "Rt fit (last)", "Rt median (last)", "Rt 95% LB (last)", "Rt 95% UB (last)",
          "share above 1 (last)"],
@@ -842,6 +850,7 @@ def plotReproductionNumber_SW(
         fig.set_facecolor("white")
         fig.tight_layout()
 
+    archive.publish(area=outbreakx, origin=caddate1, horizon=forecastingperiod, generationInterval=rt)
     return summary
 
 

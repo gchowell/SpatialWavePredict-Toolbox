@@ -1,14 +1,17 @@
-"""SW-21. A rolling origin is complete only when the screen, every rank and
+"""A saved fit is complete only when the screen, every rank and
 the last-published FinalFit record agree on the fit and its calibration data.
 """
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import numpy as np
 
 from .errors import SpatialWaveError
-from .io import load_mat
-from .ranking import assertSpatialWaveFitIdentity, load_rank_file
+from .io import OutputNames, load_mat, scalar, snapshot_rows
+from .optionsets import Options
+from .ranking import assertSpatialWaveFitIdentity, load_rank_file, loadSpatialWaveFinalRanking
 from .search import unique_rows_stable
 from .settings import _same as _settings_equal
 from .settings import spatialWaveFitRevision, spatialWaveFitSignature
@@ -38,12 +41,72 @@ def _check_calibration(saved, current):
              "The calibration data or origin changed")
 
 
+def read_completed_fit(names, opts, input_dir):
+    """Check every committed rank before exporting even a one-rank report.
+
+    Report settings may change. If the dated input is present, the original
+    counts must agree. A self-contained archive may omit the origin file.
+    """
+    try:
+        ranking = loadSpatialWaveFinalRanking(names.abc_mat())
+        check_bundle(ranking, names, opts, None, input_dir)
+        return ranking
+    except Exception as exc:
+        if isinstance(exc, SpatialWaveError) and exc.identifier in (
+                "SpatialWave:FinalFitResultsRequired", "SpatialWave:IncompleteFit"):
+            raise
+        raise SpatialWaveError("SpatialWave:IncompleteFit",
+                               "Cannot use this saved fit. Rerun Run_SW_subepidemicFramework. %s" % exc) from exc
+
+
+def check_profile(path, data, method, input_dir):
+    """Validate a driver-produced profile CSV against its adjacent completed fit."""
+    path = Path(path)
+    suffix = "-refinementProfile.csv"
+    if not (path.name.startswith("ABC-original-") and path.name.endswith(suffix)):
+        return
+    stem = path.name[4:-len(suffix)]
+    screen = path.with_name("ABC-" + stem + ".mat")
+    marker = path.with_name("FinalFit-" + stem + ".mat")
+    if not screen.is_file() and not marker.is_file():
+        return  # standalone CSV
+    try:
+        saved = load_mat(screen)
+        run_id = saved.get("fitRunId", "")
+        if (not np.size(run_id) or str(run_id) == "") and not marker.is_file():
+            return  # the low-level threshold search has no driver run
+        # Recover the requested area and input filename from the first rank.
+        # The normal reader then checks these against every member.
+        first = load_rank_file(path.with_name("modifiedLogisticPatch-" + stem + "-rank-1.mat"))
+        raw = first.raw
+        opts = Options(
+            datevecfirst1=first.datevecfirst1, DT=first.DT, cumulative1=int(scalar(raw.cumulative1)),
+            cadregion=raw.cadregion, datatype=raw.datatype, caddisease=raw.caddisease,
+            calibrationperiod1=int(scalar(raw.calibrationperiod1)), smoothfactor1=scalar(raw.smoothfactor1),
+            flag1=first.flag1, method1=first.method1, dist1=first.dist1, onset_fixed=first.onset_fixed,
+            npatches_fixed=int(scalar(raw.npatches_fixed)), typedecline2=np.ravel(raw.typedecline2),
+        )
+        names = OutputNames(opts, first.outbreak1, raw.caddate1, path.parent)
+        _require(Path(names.abc_mat()) == screen, "Profile filename disagrees with the saved fit")
+        record = read_completed_fit(names, opts, input_dir)
+        expected = saved.refinementProfile
+        _require(record.fitRunId == saved.fitRunId and (method == 2) == (first.method1 == 2)
+                 and data.shape == expected.shape
+                 and np.allclose(data, expected, rtol=1e-13, atol=0, equal_nan=True),
+                 "Threshold profile disagrees with its ABC file")
+    except SpatialWaveError:
+        raise
+    except Exception as exc:
+        raise SpatialWaveError("SpatialWave:IncompleteFit", "Cannot verify the saved threshold profile.") from exc
+
+
 def _check_screen(ranking, names, opts, input_dir, require_input):
     """Check the dated calibration snapshot, never the later verification file."""
     _require(ranking.get("fitRunId") and ranking.get("fitRevision") == spatialWaveFitRevision()
              and isinstance(ranking.get("calibrationFingerprint"), dict),
              "Missing or obsolete fit completion record")
     fingerprint = ranking.calibrationFingerprint
+    snapshot_rows(opts.datevecfirst1, opts.DT, names.caddate1, fingerprint.nRows)
     filename = data_file_name(opts.cumulative1, names.cadtemporal, opts.caddisease,
                               opts.datatype, opts.cadregion, names.caddate1)
     path = find_input_file(filename, input_dir)
@@ -51,7 +114,7 @@ def _check_screen(ranking, names, opts, input_dir, require_input):
         column = load_matrix(path)[:, names.outbreakx - 1]
         _check_calibration(fingerprint, calibration_fingerprint(names, opts, column))
     else:
-        # A standalone forecast can be issued from an archived fit without
+        # A standalone report can be issued from an archived fit without
         # the input file. A rolling origin must always have a snapshot.
         _require(not require_input, "The calibration snapshot is missing")
         _require(fingerprint.tag == names.cadfilename2 and _same(fingerprint.area, names.outbreakx)
@@ -83,7 +146,7 @@ def _check_screen(ranking, names, opts, input_dir, require_input):
 
 def check_bundle(ranking, names, opts, fit_settings, input_dir):
     """Validate the on-disk files before committing a run or reusing it."""
-    # Forecast-only calls pass None. Validate all stored files against each
+    # Reports and forecasts pass None. Validate all stored files against each
     # other, while allowing callers to change the forecast or report settings.
     screen = _check_screen(ranking, names, opts, input_dir, require_input=fit_settings is not None)
     requested = 1 if opts.npatches_fixed == 1 else opts.topmodelsx
@@ -96,6 +159,9 @@ def check_bundle(ranking, names, opts, fit_settings, input_dir):
     rows, params = rows[supported], screen.PS[index[supported], :]
     _require(0 < ranking.numModels <= len(rows) and ranking.DT == opts.DT,
              "Unexpected model count or time step")
+    expected_support = np.exp(-.5 * (ranking.RMSES[:, 3] - np.min(ranking.RMSES[:, 3])))
+    _require(np.allclose(ranking.relativelik_i, expected_support, atol=1e-12, rtol=0),
+             "Invalid final relative support")
     _require(_same(np.sort(ranking.sourceSelectionOrder), np.arange(1, ranking.numModels + 1)),
              "Invalid search selection order")
     for rank, accepted in enumerate(ranking.fits, 1):

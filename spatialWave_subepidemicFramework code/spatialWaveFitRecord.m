@@ -20,6 +20,10 @@ switch action
         varargout{1}=[datestr(now,'yyyymmddTHHMMSSFFF') '-' nonce];
     case 'validate'
         validateFiles(varargin{:});
+    case 'read'
+        varargout{1}=readCompletedFit(varargin{:});
+    case 'profile'
+        checkProfile(varargin{:});
     case 'check'
         files=varargin{1};
         reason='';
@@ -36,16 +40,102 @@ switch action
 end
 end
 
-function files=fitFiles(tag,n,fixed,decline,smoothing,flag,method,dist,period)
+function files=fitFiles(tag,n,fixed,decline,smoothing,flag,method,dist,period,folder)
+if nargin<10, folder='./output'; end
 stem=strcat('original-npatchesfixed-',num2str(n),'-onsetfixed-',num2str(fixed), ...
     '-typedecline-',num2str(sum(decline)),'-smoothing-',num2str(smoothing),'-',tag, ...
     '-flag1-',num2str(flag(1)),'-method-',num2str(method),'-dist-',num2str(dist), ...
     '-calibrationperiod-',num2str(period));
-files.screen=['./output/ABC-' stem '.mat'];
-files.complete=['./output/FinalFit-' stem '.mat'];
-files.prefix=['./output/modifiedLogisticPatch-' stem '-rank-'];
+files.screen=fullfile(folder,['ABC-' stem '.mat']);
+files.complete=fullfile(folder,['FinalFit-' stem '.mat']);
+files.prefix=fullfile(folder,['modifiedLogisticPatch-' stem '-rank-']);
+files.tag=tag;
 files.period=period;
 files.decline=decline(:)';
+end
+
+function record=readCompletedFit(files,cumulative,area,firstDate,DT,stamp,region,disease,kind)
+% SW-23. Check the complete fit, including ranks outside the requested
+% subset, before producing any report. Only the dated origin determines
+% calibration. A later verification snapshot is allowed to change.
+try
+    record=loadSpatialWaveFinalRanking(files.screen);
+    if isempty(DT), DT=record.DT; end  % standalone ensemble call
+    switch DT
+        case 1, frequency='daily';
+        case 7, frequency='weekly';
+        case 365, frequency='yearly';
+        otherwise, error('SpatialWave:IncompleteFit','Unrecognized time step.');
+    end
+    prefix=strcat(frequency,'-',disease,'-',kind,'-',region);
+    tag=strcat(prefix,'-state-',num2str(area),'-',stamp);
+    if ~strcmp(files.tag,tag)
+        error('SpatialWave:IncompleteFit','Report inputs refer to different origins.');
+    end
+    originName=strcat(prefix,'-',stamp,'.txt');
+    if cumulative, originName=['cumulative-' originName]; end
+    path=fullfile('input',originName);
+    if exist(path,'file')==2
+        origin=load(path);
+        key=fingerprint(origin(:,area),area,firstDate,DT,cumulative,files.period,tag);
+    else
+        % Self-contained archives may lack the source file. The requested
+        % area, origin and calendar must still agree with the stored values.
+        key=record.calibrationFingerprint;
+        key.tag=tag;
+        key.area=area;
+        key.DT=DT;
+        key.firstDate=firstDate(:)';
+        key.cumulative=logical(cumulative);
+    end
+    spatialWaveSnapshotRows(firstDate,DT,stamp,key.nRows);
+    validateFiles(files,record,key);
+catch problem
+    if strcmp(problem.identifier,'SpatialWave:FinalFitResultsRequired'), rethrow(problem); end
+    error('SpatialWave:IncompleteFit','Cannot use this saved fit. Rerun Run_SW_subepidemicFramework. %s',problem.message);
+end
+end
+
+function checkProfile(file,values,method)
+% Standalone CSVs remain usable. When the adjacent screen belongs to a
+% completed driver fit, require its identity, calibration and numeric trace.
+[folder,name,ext]=fileparts(file);
+suffix='-refinementProfile';
+if ~strncmp(name,'ABC-original-',13) || ~strcmp(ext,'.csv') || ...
+        numel(name)<numel(suffix) || ~strcmp(name(end-numel(suffix)+1:end),suffix)
+    return
+end
+stem=name(5:end-numel(suffix));
+abc=fullfile(folder,['ABC-' stem '.mat']);
+marker=fullfile(folder,['FinalFit-' stem '.mat']);
+if ~isfile(abc) && ~isfile(marker), return; end
+try
+    saved=load(abc,'-mat','fitRunId','refinementProfile');
+    if (~isfield(saved,'fitRunId') || isempty(saved.fitRunId)) && ~isfile(marker)
+        return  % a low-level screen without a driver run
+    end
+    first=load(fullfile(folder,['modifiedLogisticPatch-' stem '-rank-1.mat']), ...
+        '-mat','calibrationFingerprint','npatches_fixed','onset_fixed','typedecline2', ...
+        'smoothfactor1','flag1','method1','dist1','calibrationperiod1','cumulative1', ...
+        'outbreak1','datevecfirst1','DT','caddate1','cadregion','caddisease','datatype');
+    files=fitFiles(first.calibrationFingerprint.tag,first.npatches_fixed,first.onset_fixed, ...
+        first.typedecline2,first.smoothfactor1,first.flag1,first.method1,first.dist1, ...
+        first.calibrationperiod1,folder);
+    if ~strcmp(files.screen,abc)
+        error('SpatialWave:IncompleteFit','Profile filename disagrees with saved fit.');
+    end
+    record=readCompletedFit(files,first.cumulative1,first.outbreak1,first.datevecfirst1, ...
+        first.DT,first.caddate1,first.cadregion,first.caddisease,first.datatype);
+    expected=saved.refinementProfile;
+    if ~strcmp(record.fitRunId,saved.fitRunId) || (method==2)~=(first.method1==2) || ...
+            ~isequal(size(values),size(expected)) || ~isequaln(values(~isfinite(expected)),expected(~isfinite(expected))) || ...
+            any(~isfinite(values(isfinite(expected)))) || ...
+            any(abs(values(:)-expected(:))>1e-13*abs(expected(:)))
+        error('SpatialWave:IncompleteFit','Threshold profile disagrees with its ABC file.');
+    end
+catch problem
+    error('SpatialWave:IncompleteFit','Cannot verify the saved threshold profile. %s',problem.message);
+end
 end
 
 function key=fingerprint(raw,area,firstDate,DT,cumulative,period,tag)

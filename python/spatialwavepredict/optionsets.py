@@ -293,8 +293,8 @@ def options_mpx2():
 def options_yearly():
     """``option_presets/options_yearly.m``: the mpox series relabeled as yearly (placeholder dates)."""
     return Options(
-        cumulative1=1, outbreakx=1, caddate1="11-16-2049", cadregion="USA", caddisease="monkeypox",
-        datatype="cases", DT=365, datevecfirst1=[2022, 5, 10], datevecend1=[2079, 7, 20], smoothfactor1=1,
+        cumulative1=1, outbreakx=1, caddate1="07-20-2049", cadregion="USA", caddisease="monkeypox",
+        datatype="cases", DT=365, datevecfirst1=[2022, 7, 20], datevecend1=[2079, 7, 20], smoothfactor1=1,
         calibrationperiod1=10, method1=0, dist1=0, numstartpoints=10, B=300, npatches_fixed=3, topmodelsx=4,
         flag1=GLM, onset_fixed=0, typedecline2=[2],
     )  # fmt: skip

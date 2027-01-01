@@ -14,6 +14,7 @@ import math
 import numpy as np
 
 from .errors import SpatialWaveError
+from .parameters import parameter_mask
 from .settings import resolve_fit_settings
 from .utils import Struct, quantile
 
@@ -457,12 +458,11 @@ def spatialWaveIdentifiability(Phatss, LB, UB, P0=None, settings=None, B2=None, 
             flag1 = np.ravel(fitResult["growthModel"])[0]
         if np.size(fitResult.get("patchCap", [])) == 1:
             patchCap = np.ravel(fitResult["patchCap"])[0]
-    suppressed = {}
-    if flag1 == 0:
-        suppressed.update(K="not applicable", q="not applicable")
-    elif patchCap == 1:
-        suppressed["q"] = "not applicable"
-    elif "structural" in pii and pii.structural.qStatus != "conditional":
+    method = fitResult.get("method") if isinstance(fitResult, dict) else None
+    used = parameter_mask(flag1, method, patchCap)
+    pii.fixed &= used[keep]
+    suppressed = {_NAMES[k]: "not applicable" for k in keep if not used[k]}
+    if used[4] and "structural" in pii and pii.structural.qStatus != "conditional":
         suppressed["q"] = pii.structural.qStatus
 
     # ---- verdict

@@ -82,13 +82,15 @@ def make_readme_figures(
         files.append(target)
 
     plt.close("all")
-    plotRankings_SW_subepidemicFramework(outbreakx, caddate1, options=options, output_dir=output_dir, verbose=verbose)
+    plotRankings_SW_subepidemicFramework(
+        outbreakx, caddate1, options=options, input_dir=input_dir, output_dir=output_dir, verbose=verbose
+    )
     save(99, "relativelikelihood.png")
     save(100, "rankings.png")
 
     plt.close("all")
     plotFit_SW_subepidemicFramework(
-        outbreakx, caddate1, options=options, fit_settings=fit_settings, output_dir=output_dir, verbose=verbose
+        outbreakx, caddate1, options=options, fit_settings=fit_settings, input_dir=input_dir, output_dir=output_dir, verbose=verbose
     )
     save(101, "model_fit.png")
     save(300, "performance_calibration.png")
@@ -108,7 +110,7 @@ def make_readme_figures(
     plt.close("all")
     plotReproductionNumber_SW(
         outbreakx, caddate1, forecastingperiod, options=options, options_forecast=options_forecast,
-        options_Rt=options_Rt, output_dir=output_dir, verbose=verbose,
+        options_Rt=options_Rt, input_dir=input_dir, output_dir=output_dir, verbose=verbose,
     )  # fmt: skip
     save(600, "reproductionnumber.png")
     plt.close("all")

@@ -3,8 +3,10 @@
 % < Author: Gerardo Chowell  ==================================================>
 % <============================================================================>
 
-function [performanceTop, performanceEns, performanceBaseline, scoresByHorizonOut, identifiabilityOut, forecastQuantilesOut, scoresAtLeadOut]=plotForecast_SW_subepidemicFramework(outbreakx_pass,caddate1_pass,forecastingperiod_pass,weight_type1_pass)
+function [performanceTop, performanceEns, performanceBaseline, scoresByHorizonOut, identifiabilityOut, forecastQuantilesOut, scoresAtLeadOut, issue]=plotForecast_SW_subepidemicFramework(outbreakx_pass,caddate1_pass,forecastingperiod_pass,weight_type1_pass)
 
+% The optional eighth output, issue, locates this forecast under
+% fullfile('output','runs',issue.fitRunId,issue.forecast).
 % Revision SW-3. Third output: the flat baseline at the full horizon,
 % [MAE MSE coverage WIS]. Fourth output: the scores of every horizon, the
 % table also written to performance-forecasting-byHorizon-...csv. Columns:
@@ -150,33 +152,10 @@ typedecline2=typedecline2_INP; % 1=exponential decline in subepidemic size; 2=po
 % <================= Number of best fitting models used to generate ensemble model ===============>
 % <==============================================================================>
 
-% SW-21. Validate the completed run before forecasting any rank. The
-% origin file supplies the calibration window, not the verification counts.
 fitFiles=spatialWaveFitRecord('files',cadfilename2,npatches_fixed,onset_fixed, ...
     typedecline2,smoothfactor1,flag1,method1,dist1,calibrationperiod1);
-finalRanking=loadSpatialWaveFinalRanking(fitFiles.screen);
-originName=strcat(cadtemporal,'-',caddisease,'-',datatype,'-',cadregion,'-',caddate1,'.txt');
-if cumulative1, originName=['cumulative-' originName]; end
-try
-    if exist(fullfile('input',originName),'file')==2
-        origin=load(fullfile('input',originName));
-        originKey=spatialWaveFitRecord('fingerprint',origin(:,outbreakx),outbreakx,datevecfirst1, ...
-            DT,cumulative1,calibrationperiod1,cadfilename2);
-    else
-        % An archived forecast can use its own saved calibration if the
-        % origin file is unavailable. Rolling always has an origin file.
-        originKey=finalRanking.calibrationFingerprint;
-        originKey.tag=cadfilename2;
-        originKey.area=outbreakx;
-        originKey.DT=DT;
-        originKey.firstDate=datevecfirst1(:)';
-        originKey.cumulative=logical(cumulative1);
-    end
-    spatialWaveFitRecord('validate',fitFiles,finalRanking,originKey);
-catch problem
-    error('SpatialWave:IncompleteFit','Cannot forecast this run. %s',problem.message);
-end
-clear origin originKey
+finalRanking=spatialWaveFitRecord('read',fitFiles,cumulative1,outbreakx,datevecfirst1, ...
+    DT,caddate1,cadregion,caddisease,datatype);
 % Only the selected/refitted models have finalized rank files.
 topmodels1=1:min(topmodelsx_INP,finalRanking.numModels);
 
@@ -224,6 +203,10 @@ end
 
 
 weight_type1=ensembleWeightRule(weight_type1);
+% Write this issue in isolation, including the intermediate ensemble draws.
+archiveFolder=spatialWaveRunExport('start','forecast',finalRanking.fitRunId);
+exportDir=[archiveFolder filesep];
+retire={};
 WISC_hash=NaN(length(topmodels1),1); % Calibration WIS for each rank.
 
 
@@ -315,7 +298,7 @@ for run_id=-1
         % all models read so far.
         originNumber = datenum(caddate1,'mm-dd-yyyy');
         nSnapshot = spatialWaveSnapshotRows(datevecfirst1,DT,caddate1,timelags+size(data1,1));
-        if getperformance && spatialWaveSnapshotRows(datevecfirst1,DT,datevecend1) <= nSnapshot
+        if getperformance && spatialWaveSnapshotRows(datevecfirst1,DT,datevecend1,[],true) <= nSnapshot
             getperformance = 0;
         end
         piiOne=spatialWaveSavedIdentifiability(Phatss,P0,bootstrapDiagnostics, ...
@@ -324,7 +307,7 @@ for run_id=-1
             piiRanked{end+1}=piiOne; %#ok<AGROW>
             piiRanks(end+1)=rankx; %#ok<AGROW>
             identifiabilityOut=[identifiabilityOut;[rankx piiOne.nFree piiOne.nIdentified]]; %#ok<AGROW>
-            spatialWaveWritePII(strcat('./output/identifiability-',spatialWaveOutputTag(),'onsetfixed-',num2str(onset_fixed),'-typedecline-',num2str(sum(typedecline2)),'-flag1-',num2str(flag1(1)),'-method-',num2str(method1),'-dist-',num2str(dist1),'-',cadtemporal,'-',caddisease,'-',datatype,'-',cadregion,'-area-',num2str(outbreakx),'-',caddate1,'.csv'),piiRanked,piiRanks);
+            spatialWaveWritePII(strcat(exportDir,'identifiability-',spatialWaveOutputTag(),'onsetfixed-',num2str(onset_fixed),'-typedecline-',num2str(sum(typedecline2)),'-flag1-',num2str(flag1(1)),'-method-',num2str(method1),'-dist-',num2str(dist1),'-',cadtemporal,'-',caddisease,'-',datatype,'-',cadregion,'-area-',num2str(outbreakx),'-',caddate1,'.csv'),piiRanked,piiRanks);
             notNames=piiOne.name(strcmp(piiOne.verdict,'not identified'))';
             if isempty(notNames), notText='none'; else, notText=strjoin(notNames,', '); end
             if isempty(piiOne.tradeoffs), tradeText='none'; else, tradeText=strjoin(piiOne.tradeoffs',', '); end
@@ -518,8 +501,8 @@ for run_id=-1
             '-flag1-',num2str(flag1(1)),'-method-',num2str(method1),'-dist-',num2str(dist1), ...
             '-horizon-',num2str(forecastingperiod),'-',cadtemporal,'-',caddisease,'-',datatype, ...
             '-',cadregion,'-area-',num2str(outbreakx),'-',caddate1,'.csv');
-        writetable(combinedQuantilesTable,['./output/quantile' rankedSuffix])
-        spatialWaveWriteFirstActivation(['./output/firstActivation' rankedSuffix],firstActivations);
+        writetable(combinedQuantilesTable,[exportDir 'quantile' rankedSuffix])
+        spatialWaveWriteFirstActivation([exportDir 'firstActivation' rankedSuffix],firstActivations);
 
         % compute doubling times
 
@@ -580,7 +563,7 @@ for run_id=-1
         T = array2table(seq_doublingtimes);
         T.Properties.VariableNames(1:5) = {'i_th doubling','db mean','db 95%CI LB','db 95% CI UB','prob. i_th doubling'};
 
-        writetable(T,strcat('./output/doublingTimes-ranked(', num2str(rank1),')-',spatialWaveOutputTag(),'onsetfixed-',num2str(onset_fixed),'-typedecline-',num2str(sum(typedecline2)),'-flag1-',num2str(flag1(1)),'-method-',num2str(method1),'-dist-',num2str(dist1),'-horizon-',num2str(forecastingperiod),'-',cadtemporal,'-',caddisease,'-',datatype,'-',cadregion,'-area-',num2str(outbreakx),'-',caddate1,'.csv'))
+        writetable(T,strcat(exportDir,'doublingTimes-ranked(', num2str(rank1),')-',spatialWaveOutputTag(),'onsetfixed-',num2str(onset_fixed),'-typedecline-',num2str(sum(typedecline2)),'-flag1-',num2str(flag1(1)),'-method-',num2str(method1),'-dist-',num2str(dist1),'-horizon-',num2str(forecastingperiod),'-',cadtemporal,'-',caddisease,'-',datatype,'-',cadregion,'-area-',num2str(outbreakx),'-',caddate1,'.csv'))
 
 
         % <==============================================================================================>
@@ -777,7 +760,7 @@ for run_id=-1
         % <================================ Save short-term forecast results ==================================>
         % <=========================================================================================>
 
-        save(strcat('./output/Forecast-modifiedLogisticPatch-original-npatchesfixed-',num2str(npatches_fixed),'-onsetfixed-',num2str(onset_fixed),'-typedecline-',num2str(sum(typedecline2)),'-smoothing-',num2str(smoothfactor1),'-',cadfilename2,'-flag1-',num2str(flag1(1)),'-method-',num2str(method1),'-dist-',num2str(dist1),'-calibrationperiod-',num2str(calibrationperiod1),'-forecastingperiod-',num2str(forecastingperiod),'-rank-',num2str(rankx),'.mat'),'curvesforecasts1','curvesforecasts2','datevecfirst1','datevecend1','timevect','timevect2','timelags','cadtemporal','data1','fitRunId','fitResult')
+        save(strcat(exportDir,'Forecast-modifiedLogisticPatch-original-npatchesfixed-',num2str(npatches_fixed),'-onsetfixed-',num2str(onset_fixed),'-typedecline-',num2str(sum(typedecline2)),'-smoothing-',num2str(smoothfactor1),'-',cadfilename2,'-flag1-',num2str(flag1(1)),'-method-',num2str(method1),'-dist-',num2str(dist1),'-calibrationperiod-',num2str(calibrationperiod1),'-forecastingperiod-',num2str(forecastingperiod),'-rank-',num2str(rankx),'.mat'),'curvesforecasts1','curvesforecasts2','datevecfirst1','datevecend1','timevect','timevect2','timelags','cadtemporal','data1','fitRunId','fitResult')
 
 
         % <=============================================================================================>
@@ -810,7 +793,7 @@ for run_id=-1
             T = array2table(forecastdata,'VariableNames',[keyNames {'data','median','LB','UB'}]);
             T = addForecastMedians(T,median(curvesforecasts1,2),false);
             T.predictive_mean = predictiveMean;
-            writetable(T,strcat('./output/ranked(', num2str(rank1),')-',spatialWaveOutputTag(),'onsetfixed-',num2str(onset_fixed),'-typedecline-',num2str(sum(typedecline2)),'-flag1-',num2str(flag1(1)),'-method-',num2str(method1),'-dist-',num2str(dist1),'-horizon-',num2str(forecastingperiod),'-',cadtemporal,'-',caddisease,'-',datatype,'-',cadregion,'-area-',num2str(outbreakx),'-',caddate1,'.csv'))
+            writetable(T,strcat(exportDir,'ranked(', num2str(rank1),')-',spatialWaveOutputTag(),'onsetfixed-',num2str(onset_fixed),'-typedecline-',num2str(sum(typedecline2)),'-flag1-',num2str(flag1(1)),'-method-',num2str(method1),'-dist-',num2str(dist1),'-horizon-',num2str(forecastingperiod),'-',cadtemporal,'-',caddisease,'-',datatype,'-',cadregion,'-area-',num2str(outbreakx),'-',caddate1,'.csv'))
 
 
         else
@@ -828,7 +811,7 @@ for run_id=-1
             T = array2table(forecastdata,'VariableNames',[keyNames {'data','median','LB','UB'}]);
             T = addForecastMedians(T,median(curvesforecasts1,2),false);
             T.predictive_mean = predictiveMean;
-            writetable(T,strcat('./output/ranked(', num2str(rank1),')-',spatialWaveOutputTag(),'onsetfixed-',num2str(onset_fixed),'-typedecline-',num2str(sum(typedecline2)),'-flag1-',num2str(flag1(1)),'-method-',num2str(method1),'-dist-',num2str(dist1),'-horizon-',num2str(forecastingperiod),'-',cadtemporal,'-',caddisease,'-',datatype,'-',cadregion,'-area-',num2str(outbreakx),'-',caddate1,'.csv'))
+            writetable(T,strcat(exportDir,'ranked(', num2str(rank1),')-',spatialWaveOutputTag(),'onsetfixed-',num2str(onset_fixed),'-typedecline-',num2str(sum(typedecline2)),'-flag1-',num2str(flag1(1)),'-method-',num2str(method1),'-dist-',num2str(dist1),'-horizon-',num2str(forecastingperiod),'-',cadtemporal,'-',caddisease,'-',datatype,'-',cadregion,'-area-',num2str(outbreakx),'-',caddate1,'.csv'))
 
 
         end
@@ -896,7 +879,7 @@ for run_id=-1
 
             %[RMSECS_model1 MSECS_model1 MAECS_model1  PICS_model1 MISCS_model1 WISC RMSEFS_model1 MSEFS_model1 MAEFS_model1 PIFS_model1 MISFS_model1 WISFS forecast1]=getensemblesubepidemics(cadfilename2,datevecfirst1,npatches_fixed,onset_fixed,smoothfactor1,outbreakx,caddate1,flag1,method1,dist1,calibrationperiod1,1:rankx,forecastingperiod,getperformance,printscreen1);
 
-            [RMSECS_model1 MSECS_model1 MAECS_model1  PICS_model1 MISCS_model1 WISC RMSEFS_model1 MSEFS_model1 MAEFS_model1 PIFS_model1 MISFS_model1 WISFS forecast1 quantilesc quantilesf ensemblePoint]=getensemblesubepidemics(cumulative1,cadfilename2,datevecfirst1,npatches_fixed,onset_fixed,typedecline2,smoothfactor1,outbreakx,cadregion,caddate1,caddisease,datatype,flag1,method1,dist1,calibrationperiod1,1:rankx,forecastingperiod,getperformance,weight_type1,WISC_hash,[],printscreen1,ensemblePanelGrid);
+            [RMSECS_model1 MSECS_model1 MAECS_model1  PICS_model1 MISCS_model1 WISC RMSEFS_model1 MSEFS_model1 MAEFS_model1 PIFS_model1 MISFS_model1 WISFS forecast1 quantilesc quantilesf ensemblePoint]=getensemblesubepidemics(cumulative1,cadfilename2,datevecfirst1,npatches_fixed,onset_fixed,typedecline2,smoothfactor1,outbreakx,cadregion,caddate1,caddisease,datatype,flag1,method1,dist1,calibrationperiod1,1:rankx,forecastingperiod,getperformance,weight_type1,WISC_hash,[],printscreen1,ensemblePanelGrid,exportDir,finalRanking);
 
             quantilescs=[quantilescs;quantilesc];
 
@@ -955,13 +938,27 @@ for run_id=-1
 
         for j=topmodels1
 
-            delete(strcat('./output/Forecast-modifiedLogisticPatch-original-npatchesfixed-',num2str(npatches_fixed),'-onsetfixed-',num2str(onset_fixed),'-typedecline-',num2str(sum(typedecline2)),'-smoothing-',num2str(smoothfactor1),'-',cadfilename2,'-flag1-',num2str(flag1(1)),'-method-',num2str(method1),'-dist-',num2str(dist1),'-calibrationperiod-',num2str(calibrationperiod1),'-forecastingperiod-',num2str(forecastingperiod),'-rank-',num2str(j),'.mat'))
+            tmpForecast=strcat(exportDir,'Forecast-modifiedLogisticPatch-original-npatchesfixed-',num2str(npatches_fixed),'-onsetfixed-',num2str(onset_fixed),'-typedecline-',num2str(sum(typedecline2)),'-smoothing-',num2str(smoothfactor1),'-',cadfilename2,'-flag1-',num2str(flag1(1)),'-method-',num2str(method1),'-dist-',num2str(dist1),'-calibrationperiod-',num2str(calibrationperiod1),'-forecastingperiod-',num2str(forecastingperiod),'-rank-',num2str(j),'.mat');
+            delete(tmpForecast);
+            retire{end+1}=tmpForecast; %#ok<AGROW>
         end
     end
 
 end
 
-if getperformance
+% The rank score is shared across weighting rules. The other two files
+% include the rule in their names. Keep unrelated origins and horizons.
+scoreTag=strcat(spatialWaveOutputTag(),'onsetfixed-',num2str(onset_fixed), ...
+    '-typedecline-',num2str(sum(typedecline2)),'-flag1-',num2str(flag1(1)), ...
+    '-method-',num2str(method1),'-dist-',num2str(dist1),'-horizon-',num2str(forecastingperiod));
+scoreSuffix=strcat('-',cadtemporal,'-',caddisease,'-',datatype,'-',cadregion, ...
+    '-area-',num2str(outbreakx),'-',caddate1,'.csv');
+weightedSuffix=strcat('-weight_type-',num2str(weight_type1),scoreSuffix);
+scoreFiles={['performance-forecasting-topRanked-' scoreTag scoreSuffix], ...
+    ['performance-forecasting-Ensemble-' scoreTag weightedSuffix], ...
+    ['performance-forecasting-byHorizon-' scoreTag weightedSuffix]};
+scored=logical(getperformance && forecastingperiod>0);
+if scored
 
     % <============================================================================>
     % <=================plot forecasting performance metrics for the top-ranked models ==============>
@@ -1018,7 +1015,7 @@ if getperformance
 
     T = array2table(performanceTop);
     T.Properties.VariableNames(1:7) = {'i_th-ranked model','MAE','MSE','Coverage 95%PI','WIS',labels.score,labels.support};
-    writetable(T,strcat('./output/performance-forecasting-topRanked-',spatialWaveOutputTag(),'onsetfixed-',num2str(onset_fixed),'-typedecline-',num2str(sum(typedecline2)),'-flag1-',num2str(flag1(1)),'-method-',num2str(method1),'-dist-',num2str(dist1),'-horizon-',num2str(forecastingperiod),'-',cadtemporal,'-',caddisease,'-',datatype,'-',cadregion,'-area-',num2str(outbreakx),'-',caddate1,'.csv'))
+    writetable(T,fullfile(archiveFolder,scoreFiles{1}));
 
     % <============================================================================>
     % <=================plot forecasting performance metrics of the ensemble models ==============>
@@ -1075,7 +1072,7 @@ if getperformance
 
     T = array2table(performanceEns);
     T.Properties.VariableNames(1:5) = {'Ensemble(i) model','MAE','MSE','Coverage 95%PI','WIS'};
-    writetable(T,strcat('./output/performance-forecasting-Ensemble-',spatialWaveOutputTag(),'onsetfixed-',num2str(onset_fixed),'-typedecline-',num2str(sum(typedecline2)),'-flag1-',num2str(flag1(1)),'-method-',num2str(method1),'-dist-',num2str(dist1),'-horizon-',num2str(forecastingperiod),'-weight_type-',num2str(weight_type1),'-',cadtemporal,'-',caddisease,'-',datatype,'-',cadregion,'-area-',num2str(outbreakx),'-',caddate1,'.csv'))
+    writetable(T,fullfile(archiveFolder,scoreFiles{2}));
 
     % <=============================================================================================>
     % <======= Revision SW-3: flat baseline, and the forecast scores of every horizon ================>
@@ -1139,7 +1136,7 @@ if getperformance
         T.Properties.VariableNames(1:7) = {'model','horizon','MAE','MSE','Coverage 95%PI','WIS','WIS relative to baseline'};
         T.baseline_window = repmat(baseline.window,height(T),1);
         T = addLeadScoreColumns(T,[absError absError.^2 coverage wisAtLead],scoresByHorizon(:,3:6));
-        writetable(T,strcat('./output/performance-forecasting-byHorizon-',spatialWaveOutputTag(),'onsetfixed-',num2str(onset_fixed),'-typedecline-',num2str(sum(typedecline2)),'-flag1-',num2str(flag1(1)),'-method-',num2str(method1),'-dist-',num2str(dist1),'-horizon-',num2str(forecastingperiod),'-weight_type-',num2str(weight_type1),'-',cadtemporal,'-',caddisease,'-',datatype,'-',cadregion,'-area-',num2str(outbreakx),'-',caddate1,'.csv'))
+        writetable(T,fullfile(archiveFolder,scoreFiles{3}));
 
         % fourth output of the function: the table just written
         scoresByHorizonOut=[scoresByHorizon relativeWIS];
@@ -1169,3 +1166,12 @@ if getperformance
     end
 
 end
+
+if ~scored, retire=[retire scoreFiles]; end
+reportInfo=struct('area',outbreakx,'origin',caddate1,'horizon',forecastingperiod, ...
+    'scored',scored,'weight_type',weight_type1,'ranks',topmodels1, ...
+    'verificationDate',requestedVerificationDate,'calibrationWIS','predictive', ...
+    'rngSeed',forecastRngInfo.seed,'forecastSettings',spatialWaveFitSettings());
+spatialWaveRunExport('finish',archiveFolder,'forecast',finalRanking.fitRunId,reportInfo,retire);
+[~,issueFolder]=fileparts(archiveFolder);
+issue=struct('fitRunId',finalRanking.fitRunId,'forecast',issueFolder);

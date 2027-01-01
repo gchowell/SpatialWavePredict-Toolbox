@@ -40,7 +40,7 @@ function pii = spatialWaveIdentifiability(Phatss, LB, UB, P0, settings, B2, boun
 %     MCSE_CI_LB, MCSE_CI_UB, MCSE_PII
 %                    Monte Carlo SE of the interval limits and of the PII
 %     bound_LB, bound_UB  the search bounds
-%     fixed          true where LB == UB (the parameter is not estimated)
+%     fixed          true for an applicable parameter when LB == UB
 %     verdict        'fixed', 'identified', 'weakly identified', 'at a bound'
 %                    'not identified', 'not applicable', 'uninformed' or 'unknown'
 %   Scalars and tables:
@@ -168,8 +168,10 @@ pii.weaklyIdentifiedPII = weaklyIdentifiedPII;
 % ---- structural support precedes the practical verdict
 if nargin<8, patchCap = []; end
 if nargin<9, flag1 = []; end
+method1 = [];
 if nargin>=10 && isstruct(fitResult) && isscalar(fitResult) && ~isempty(fieldnames(fitResult))
     flag1 = localField(fitResult,'growthModel',flag1);
+    method1 = localField(fitResult,'method',[]);
     patchCap = localField(fitResult,'patchCap',patchCap);
     if isfield(fitResult,'qStatus')
         % An earlier report may be available without the fitted curves.
@@ -189,13 +191,11 @@ if nargin>=10 && isstruct(fitResult) && isscalar(fitResult) && ~isempty(fieldnam
     end
     pii.structural = S;
 end
-unused = false(size(pii.name));
+used = spatialWaveParameterMask(flag1,method1,patchCap);
+unused = ~used(keep)';
+pii.fixed = pii.fixed & ~unused;
 qVerdict = 'not applicable';
-if isequal(flag1,0)
-    unused = ismember(pii.name,{'K','q'});
-elseif isequal(patchCap,1)
-    unused(5) = true;
-elseif isfield(pii,'structural')
+if used(5) && isfield(pii,'structural')
     qVerdict = pii.structural.qStatus;
     unused(5) = ~strcmp(qVerdict,'conditional');
 end

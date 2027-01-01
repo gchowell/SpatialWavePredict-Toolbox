@@ -109,6 +109,9 @@ if any([numel(z0),numel(LB),numel(UB),numel(isLog)]~=nz)
     error('SpatialWave:ParameterDimensionMismatch', ...
         'Seed, bounds and scale flags must all have %d entries: [r p a K q alpha d].',nz);
 end
+% Direct calls (including bootstrap refits) may supply their own box.
+[used,neutral] = spatialWaveParameterMask(context.flag1,context.method1,context.npatches);
+LB(~used)=neutral(~used); UB(~used)=neutral(~used); z0(~used)=neutral(~used);
 map = spatialWaveUnitMap('make',struct('z0',z0,'LB',LB,'UB',UB,'isLog',isLog));
 z0 = map.z0;
 nFree = map.nFree;

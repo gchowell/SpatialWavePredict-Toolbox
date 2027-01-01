@@ -16,6 +16,7 @@ import numpy as np
 
 from .errors import SpatialWaveError
 from .model import _check_patch_count
+from .parameters import _NEUTRAL, parameter_mask
 from .settings import resolve_fit_settings
 from .utils import Struct, get_rng, movmean
 
@@ -79,7 +80,7 @@ def spatialWaveSearchSpace(data, flag1, method1, settings=None, initialSeed=None
         supply the smallest initial first-patch state across candidates.
         Every activated patch must also satisfy its own capacity constraint.
         ``legacyBounds=True`` restores SW-17 limits subject to feasibility.
-        Explicit bounds take precedence subject to the same constraint.
+        Only bounds for parameters in the selected equation apply.
     ``isLog``  True for the coordinates searched on a log scale: r, K and
         alpha, when the setting is on, the lower bound is positive and the
         parameter is free.
@@ -135,8 +136,12 @@ def spatialWaveSearchSpace(data, flag1, method1, settings=None, initialSeed=None
         if not legacy:
             LB[3] = feasible_K
             UB[3] = min(1e9, 1e3 * max(1., float(np.sum(np.abs(data)))))
-    names = ("r", "p") if flag1 == 0 else ("r", "p", "a", "K", "q")
-    for k, name in enumerate(names):
+    # Ignore overrides for absent parameters before validating the box.
+    used = parameter_mask(flag1, method1, npatches)
+    LB[~used] = UB[~used] = _NEUTRAL[~used]
+    for k, name in enumerate(("r", "p", "a", "K", "q")):
+        if not used[k]:
+            continue
         lower = settings.get(name + "LB")
         upper = settings.get(name + "UB")
         if lower is not None and np.size(lower) > 0:
@@ -153,11 +158,6 @@ def spatialWaveSearchSpace(data, flag1, method1, settings=None, initialSeed=None
             "Bounds must be finite with lower <= upper. Check rLB ... qUB in options_fit_settings_sw.m.",
         )
 
-    # This is the configured cap. A multi-patch model with only one
-    # activation in the training window can still activate more later.
-    if npatches == 1:
-        LB[4] = UB[4] = 0.0
-
     isLog = np.zeros(7, dtype=bool)
     isLog[0] = settings.logScaleR
     isLog[3] = settings.logScaleK
@@ -168,12 +168,9 @@ def spatialWaveSearchSpace(data, flag1, method1, settings=None, initialSeed=None
     z0 = np.array([0.2, 0.9, 1, total, 0.3, 1, 1])
     if npatches == 1:
         z0[0] = 0.1
-        if flag1 in (3, 4, 5):
-            z0[1] = 1.0
         if flag1 == 5:
             with np.errstate(divide="ignore", invalid="ignore"):
                 z0[0] = 1 - np.divide(data[0], total)
-                z0[2] = np.divide(z0[0], np.log(np.divide(total, data[0])))
     z0 = np.minimum(np.maximum(z0, LB), UB)
     bad = ~np.isfinite(z0)
     z0[bad] = LB[bad]

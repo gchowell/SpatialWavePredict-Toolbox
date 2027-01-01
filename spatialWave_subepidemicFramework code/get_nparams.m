@@ -5,8 +5,7 @@ function k=get_nparams(method1,dist1,npatches,flag1,fixI0,onset_fixed,freeMask)
 if ~isscalar(flag1) || ~ismember(flag1,0:5)
     error('SpatialWave:InvalidModelFlag','flag1 must be an integer from 0 to 5.');
 end
-applicable=[true ismember(flag1,[0 1 2]) ismember(flag1,[2 4]) flag1~=0 ...
-    flag1~=0 && npatches>1 ismember(method1,[3 4 5]) method1==5];
+applicable=spatialWaveParameterMask(flag1,method1,npatches);
 if nargin>=7 && ~isempty(freeMask)
     if numel(freeMask)~=7
         error('SpatialWave:ParameterDimensionMismatch','freeMask must have seven entries.');

@@ -4,6 +4,16 @@ One version number covers the MATLAB toolbox and the Python port. It is recorded
 
 The **fit revision** (`spatialWaveFitRevision.m`, `spatialWaveFitRevision()` in the Python port) changes whenever a revision changes what a fit computes. Every change of fit revision gets a new version, so a version identifies the numbers it produces. The README section [Changes for existing users](README.md#changes-for-existing-users) describes each revision in full.
 
+## 2.3.1+sw23 — unreleased (fit revision SW-23)
+
+Refit earlier analyses in MATLAB and Python before generating reports or forecasts.
+
+- Each driver fit now keeps its screen, final ranking, accepted ranks and threshold diagnostics in `output/runs/<fitRunId>/fit/`. Each forecast and diagnostic invocation gets a separate directory. Rolling manifests link each origin to the exact issue that was scored.
+- Fit, ranking, reproduction-number and forecast readers validate the completed run and its calibration history. Extra ranks from a prior fit are ignored. Revising only future outcomes permits rescoring.
+- Annual origins must match the observation anniversary. A February 29 series uses February 28 in common years. The synthetic yearly preset now uses July 20 consistently.
+- Unscored forecasts move matching old score tables out of the current output directory. The fit report uses bootstrap calibration WIS. Ensemble weights use predictive calibration WIS.
+- Bounds on parameters absent from the equation no longer affect the search, bootstrap or identification reports. The likelihood-specific AICc count and the order of spatial components are preserved.
+
 ## 2.3.1+sw22 — unreleased (fit revision SW-22)
 
 This package combines SW-21 and SW-22 in MATLAB and Python. Refit saved models before forecasting.

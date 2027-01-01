@@ -10,14 +10,15 @@ import os
 
 import numpy as np
 
+from ._exports import RunExport
+
 from .weight_rules import ensemble_weight_rule, write_ensemble_weights
 
 from .aicc import criterion_labels, spatialWaveErrorStructure
 from .doubling import getDoublingTimeCurve
 from .errors import SpatialWaveError, spatialWaveWarning
 from .figures import COMPONENT_COLORS, FONT_SIZE, GRAY7, date_ticks, plot_curves, series_dates, spatialWavePanelGrid
-from .fit_guard import check_bundle
-from .fitting import _fit_file_stem
+from .fit_guard import read_completed_fit
 from .identifiability import spatialWaveSavedIdentifiability, spatialWaveWritePII, structural_summary
 from .io import QUANT_NAMES_RANKED, OutputNames, snapshot_rows, getData, load_mat, save_mat, writetable
 from .model import simulateSpatialWave, spatialWaveForecastExtraPatches
@@ -28,7 +29,6 @@ from .optionsets import options_forecast as default_options_forecast
 from .ranking import (
     assertSpatialWaveFitIdentity,
     load_rank_file,
-    loadSpatialWaveFinalRanking,
     normalize_fit,
 )
 from .scores import (
@@ -229,6 +229,7 @@ def getensemblesubepidemics(
     cadregion, caddate1, caddisease, datatype, flag1, method1, dist1, calibrationperiod1, topmodels1,
     forecastingperiod, getperformance, weight_type1, WISC_hash, WISF_hash, printscreen1, ensemblePanelGrid=None, *,
     input_dir="./input", output_dir="./output", return_point_median=False,
+    forecast_dir=None, _validated_ranking=None,
 ):  # fmt: skip
     """Ensemble forecast of the ranked models ``topmodels1`` and its scores.
 
@@ -241,8 +242,10 @@ def getensemblesubepidemics(
     The function reads the final ranking (``FinalFit-original-...mat``) and
     the forecast curves of the members
     (``Forecast-modifiedLogisticPatch-original-...-rank-<k>.mat``, written by
-    :func:`plotForecast_SW_subepidemicFramework`) from ``output_dir``; a
-    forecast file that belongs to another fit run is refused. It writes
+    :func:`plotForecast_SW_subepidemicFramework`). Direct calls use
+    ``output_dir`` for the fit files and default to that same folder for
+    ``forecast_dir``, the folder of the forecast MAT and CSV files.
+    A forecast file that belongs to another fit run is refused. It writes
     ``quantile-Ensemble(k)-``, ``doublingTimes-Ensemble(k)-`` and
     ``Ensemble(k)-...csv``.
 
@@ -253,12 +256,26 @@ def getensemblesubepidemics(
     PIFS, MISFS, WISFS, forecast1, quantilesc, quantilesf)``; ``forecast1``
     has the columns median, upper and lower 95% limit.
     """
-    stem = _fit_file_stem(npatches_fixed, onset_fixed, typedecline2, smoothfactor1, cadfilename1, flag1, method1,
-                          dist1, calibrationperiod1)  # fmt: skip
-    finalRanking = loadSpatialWaveFinalRanking(os.path.join(output_dir, "ABC-original-%s.mat" % stem))
+    # The driver already validated the complete fit once. A direct ensemble
+    # call must perform the same checks before reading any prediction files.
+    DT = {"daily": 1, "weekly": 7, "yearly": 365}.get(cadfilename1.partition("-")[0])
+    if DT is None:
+        raise SpatialWaveError("SpatialWave:IncompleteFit", "Unknown origin frequency in the fit name.")
+    opts = Options(
+        cumulative1=cumulative1, cadregion=cadregion, caddisease=caddisease, datatype=datatype, DT=DT,
+        smoothfactor1=smoothfactor1, calibrationperiod1=calibrationperiod1, method1=method1, dist1=dist1,
+        npatches_fixed=npatches_fixed, flag1=flag1, onset_fixed=onset_fixed, typedecline2=typedecline2,
+        datevecfirst1=datevecfirst1,
+    )
+    names = OutputNames(opts, outbreakx, caddate1, output_dir)
+    if names.cadfilename2 != cadfilename1:
+        raise SpatialWaveError("SpatialWave:IncompleteFit", "Ensemble inputs refer to different origins.")
+    finalRanking = _validated_ranking
+    if finalRanking is None:
+        finalRanking = read_completed_fit(names, opts, input_dir)
+    if forecast_dir is not None:
+        names = OutputNames(opts, outbreakx, caddate1, forecast_dir)
     RMSES = finalRanking.RMSES
-    DT = finalRanking.DT
-    DT = int(DT) if DT == int(DT) else DT
 
     try:
         members = np.asarray(topmodels1, dtype=float).ravel()
@@ -286,11 +303,7 @@ def getensemblesubepidemics(
     data1 = None
     datevecend1 = None
     for position, rank1 in enumerate(topmodels1):
-        forecastName = os.path.join(
-            output_dir,
-            "Forecast-modifiedLogisticPatch-original-%s-forecastingperiod-%s-rank-%s.mat"
-            % (stem, num2str(forecastingperiod), num2str(rank1)),
-        )
+        forecastName = names.forecast_mat(forecastingperiod, rank1)
         forecastData = load_mat(forecastName)
         assertSpatialWaveFitIdentity(
             dict(fitRunId=forecastData.get("fitRunId"), fitResult=normalize_fit(forecastData.get("fitResult", {}))),
@@ -336,19 +349,11 @@ def getensemblesubepidemics(
     UB1 = _clip0(ensLimits[:, 2])
 
     cadtemporal = cadtemporal_of(DT)
-    names = OutputNames(
-        Options(
-            cumulative1=cumulative1, cadregion=cadregion, caddisease=caddisease, datatype=datatype, DT=DT,
-            smoothfactor1=smoothfactor1, calibrationperiod1=calibrationperiod1, method1=0, dist1=0,
-            npatches_fixed=npatches_fixed, flag1=flag1, onset_fixed=onset_fixed, typedecline2=typedecline2,
-        ),
-        outbreakx, caddate1, output_dir,
-    )  # fmt: skip
-    names.method1 = method1
-    names.dist1 = dist1
-
     forecast1 = np.column_stack([ensemble_point, UB1, LB1])
 
+    n_snapshot = snapshot_rows(datevecfirst1, DT, caddate1, timelags + len(data1))
+    if getperformance and snapshot_rows(datevecfirst1, DT, datevecend1, publication=True) <= n_snapshot:
+        getperformance = 0
     quantilesc, quantilesf, _ = computeQuantiles(data1, curvesforecasts2, forecastingperiod, ensWeights2)
     write_ensemble_weights(
         names.csv("ensemble-weights(%s)" % num2str(last), forecastingperiod, weight_type1),
@@ -387,9 +392,6 @@ def getensemblesubepidemics(
     )  # fmt: skip
 
     nan = float("nan")
-    n_snapshot = snapshot_rows(datevecfirst1, DT, caddate1, timelags + len(data1))
-    if getperformance and snapshot_rows(datevecfirst1, DT, datevecend1) <= n_snapshot:
-        getperformance = 0
     if getperformance:
         datenum1 = getSpatialWaveVerificationDate(caddate1, DT)
         data2 = np.atleast_1d(
@@ -448,6 +450,7 @@ def plotForecast_SW_subepidemicFramework(
     verbose=True,
     *,
     include_lead_scores=False,
+    _archive_info=None,
 ):
     """Forecast with the ranked models and their ensembles, and score the forecasts.
 
@@ -548,11 +551,7 @@ def plotForecast_SW_subepidemicFramework(
     names = OutputNames(opts, outbreakx, caddate1, output_dir)
     cadfilename2 = names.cadfilename2
 
-    finalRanking = loadSpatialWaveFinalRanking(names.abc_mat())
-    try:
-        check_bundle(finalRanking, names, opts, None, input_dir)
-    except Exception as problem:
-        raise SpatialWaveError("SpatialWave:IncompleteFit", "Cannot forecast from this fit. %s" % problem) from problem
+    finalRanking = read_completed_fit(names, opts, input_dir)
     topmodels1 = list(range(1, min(opts.topmodelsx, finalRanking.numModels) + 1))
     if npatches_fixed == 1:
         topmodels1 = [1]
@@ -568,6 +567,8 @@ def plotForecast_SW_subepidemicFramework(
     weight_type1, _ = ensemble_weight_rule(fopts.weight_type1 if weight_type1_pass is None else weight_type1_pass)
     printscreen1 = bool(plot)
 
+    archive = RunExport(output_dir, "forecast", finalRanking.fitRunId)
+    issued = OutputNames(opts, outbreakx, caddate1, archive.folder)
     nTop = len(topmodels1)
     WISC_hash = np.full(max(topmodels1), np.nan)  # WISC of the calibration period, for weight codes 2 and 3
 
@@ -603,7 +604,7 @@ def plotForecast_SW_subepidemicFramework(
         typedecline1 = S.typedecline1
         timelags = S.timelags
         n_snapshot = snapshot_rows(datevecfirst1, DT, caddate1, timelags + len(data1))
-        if getperformance and snapshot_rows(datevecfirst1, DT, datevecend1) <= n_snapshot:
+        if getperformance and snapshot_rows(datevecfirst1, DT, datevecend1, publication=True) <= n_snapshot:
             getperformance = 0
         t_window = S.t_window
         outbreak1 = S.get("outbreak1", outbreakx)
@@ -623,7 +624,7 @@ def plotForecast_SW_subepidemicFramework(
             piiRanked.append(piiOne)
             piiRanks.append(rankx)
             identifiabilityOut = np.vstack([identifiabilityOut, [rankx, piiOne.nFree, piiOne.nIdentified]])
-            spatialWaveWritePII(names.csv("identifiability"), piiRanked, piiRanks)
+            spatialWaveWritePII(issued.csv("identifiability"), piiRanked, piiRanks)
             if verbose:
                 print("  " + structural_summary(piiOne.structural))
                 notNames = [n for n, v in zip(piiOne.name, piiOne.verdict) if v == "not identified"]
@@ -710,16 +711,16 @@ def plotForecast_SW_subepidemicFramework(
         # <================================ Quantiles of the forecast =================================>
         # <=============================================================================================>
         quantilesc, quantilesf, _ = computeQuantiles(data1, curvesforecasts2, forecastingperiod)
-        writetable(names.csv("quantile-ranked(%s)" % num2str(rank1), forecastingperiod),
+        writetable(issued.csv("quantile-ranked(%s)" % num2str(rank1), forecastingperiod),
                    *_quantile_table(datevecfirst1, timelags, DT, quantilesc, quantilesf))  # fmt: skip
-        writetable(names.csv("firstActivation-ranked(%s)" % num2str(rank1), forecastingperiod),
+        writetable(issued.csv("firstActivation-ranked(%s)" % num2str(rank1), forecastingperiod),
                    first_activations, ACTIVATION_NAMES)
 
         # <=============================================================================================>
         # <================================== Doubling times ==========================================>
         # <=============================================================================================>
         seq_doublingtimes, param_doubling = _doubling_summary(curvesforecasts1, DT, nForecastCurves)
-        writetable(names.csv("doublingTimes-ranked(%s)" % num2str(rank1), forecastingperiod), seq_doublingtimes,
+        writetable(issued.csv("doublingTimes-ranked(%s)" % num2str(rank1), forecastingperiod), seq_doublingtimes,
                    DOUBLING_NAMES)  # fmt: skip
 
         LB1 = _clip0(quantile(curvesforecasts2, 0.025, axis=1))
@@ -752,7 +753,7 @@ def plotForecast_SW_subepidemicFramework(
         # <============================ Forecast curves, for the ensembles ============================>
         # <=============================================================================================>
         save_mat(
-            names.forecast_mat(forecastingperiod, rankx),
+            issued.forecast_mat(forecastingperiod, rankx),
             dict(
                 curvesforecasts1=curvesforecasts1, curvesforecasts2=curvesforecasts2, datevecfirst1=datevecfirst1,
                 datevecend1=datevecend1, timevect=timevect.reshape(-1, 1), timevect2=timevect2, timelags=timelags,
@@ -775,7 +776,7 @@ def plotForecast_SW_subepidemicFramework(
             timevectF = np.zeros(0)
             data2 = np.zeros(0)
             observed = np.concatenate([data1[:, 1], np.full(forecastingperiod, np.nan)])
-        writetable(names.csv("ranked(%s)" % num2str(rank1), forecastingperiod),
+        writetable(issued.csv("ranked(%s)" % num2str(rank1), forecastingperiod),
                    *_forecast_table(datevecfirst1, timelags, DT, observed, median1, LB1, UB1, model_median, predictive_mean))  # fmt: skip
 
         datalatest2 = np.vstack([data1, np.column_stack([timevectF, data2])])
@@ -821,6 +822,7 @@ def plotForecast_SW_subepidemicFramework(
                 outbreakx, cadregion, caddate1, caddisease, datatype, flag1, method1, dist1, calibrationperiod1,
                 list(range(1, rankx + 1)), forecastingperiod, getperformance, weight_type1, WISC_hash, None,
                 printscreen1, ensemblePanelGrid, input_dir=input_dir, output_dir=output_dir, return_point_median=True,
+                forecast_dir=archive.folder, _validated_ranking=finalRanking,
             )  # fmt: skip
             if getperformance:
                 MSECSS.append([100 + rankx, MSECS])
@@ -856,7 +858,7 @@ def plotForecast_SW_subepidemicFramework(
 
     if deletetempfiles:  # delete the Forecast..mat files after use
         for j in topmodels1:
-            path = names.forecast_mat(forecastingperiod, j)
+            path = issued.forecast_mat(forecastingperiod, j)
             if os.path.isfile(path):
                 os.remove(path)
 
@@ -882,7 +884,7 @@ def plotForecast_SW_subepidemicFramework(
             np.array(topmodels1, dtype=float), MAEFSS[index2, 1], MSEFSS[index2, 1], PIFSS[index2, 1],
             WISFSS[index2, 1], AICc_rank1[:, 1], relativelik_rank1[:, 1],
         ])  # fmt: skip
-        writetable(names.csv("performance-forecasting-topRanked", forecastingperiod), performanceTop,
+        writetable(issued.csv("performance-forecasting-topRanked", forecastingperiod), performanceTop,
                    ["i_th-ranked model", "MAE", "MSE", "Coverage 95%PI", "WIS", labels.score, labels.support])  # fmt: skip
 
         ensembleSizes = 1.0 + np.arange(1, index1.size + 1)
@@ -897,7 +899,7 @@ def plotForecast_SW_subepidemicFramework(
         performanceEns = np.column_stack([
             ensembleSizes, MAEFSS[index1, 1], MSEFSS[index1, 1], PIFSS[index1, 1], WISFSS[index1, 1]
         ]).reshape(-1, 5)  # fmt: skip
-        writetable(names.csv("performance-forecasting-Ensemble", forecastingperiod, weight_type1), performanceEns,
+        writetable(issued.csv("performance-forecasting-Ensemble", forecastingperiod, weight_type1), performanceEns,
                    ["Ensemble(i) model", "MAE", "MSE", "Coverage 95%PI", "WIS"])  # fmt: skip
 
         # <=============================================================================================>
@@ -951,7 +953,7 @@ def plotForecast_SW_subepidemicFramework(
         relativeWIS = scoresByHorizon[:, 5] / np.where(denominator > 0, denominator, np.nan)
         scoresByHorizonOut = np.column_stack([scoresByHorizon, relativeWIS])
         writetable(
-            names.csv("performance-forecasting-byHorizon", forecastingperiod, weight_type1), np.column_stack([scoresByHorizonOut, np.full(len(scoresByHorizonOut), baseline.window), wis_at_lead, scoresByHorizon[:, 5],
+            issued.csv("performance-forecasting-byHorizon", forecastingperiod, weight_type1), np.column_stack([scoresByHorizonOut, np.full(len(scoresByHorizonOut), baseline.window), wis_at_lead, scoresByHorizon[:, 5],
                               abs_error, scoresByHorizon[:, 2], abs_error**2, scoresByHorizon[:, 3], coverage, scoresByHorizon[:, 4]]),
             ["model", "horizon", "MAE", "MSE", "Coverage 95%PI", "WIS", "WIS relative to baseline", "baseline_window", "WIS_at_lead", "WIS_through_lead",
                     "absolute_error_at_lead", "MAE_through_lead", "squared_error_at_lead", "MSE_through_lead", "coverage95_pct_at_lead", "coverage95_pct_through_lead"],
@@ -980,6 +982,21 @@ def plotForecast_SW_subepidemicFramework(
                 "  (scores of every horizon from 1 to %d are in the file performance-forecasting-byHorizon-... in %s)"
                 % (forecastingperiod, output_dir)
             )
+
+    scored = bool(getperformance and forecastingperiod > 0)
+    retire = [] if scored else [
+        names.csv("performance-forecasting-topRanked", forecastingperiod),
+        names.csv("performance-forecasting-Ensemble", forecastingperiod, weight_type1),
+        names.csv("performance-forecasting-byHorizon", forecastingperiod, weight_type1),
+    ]
+    if deletetempfiles:
+        retire.extend(names.forecast_mat(forecastingperiod, j) for j in topmodels1)
+    archive.publish(area=outbreakx, origin=caddate1, horizon=forecastingperiod, scored=scored,
+                    weight_type=weight_type1, ranks=topmodels1, verificationDate=datevecend1,
+                    calibrationWIS="predictive", rngSeed=fitSettings.rngSeed,
+                    forecastSettings=dict(fitSettings), retire=retire)
+    if _archive_info is not None:
+        _archive_info.update(fitRunId=archive.run_id, forecast=archive.folder.name)
 
     return (performanceTop, performanceEns, performanceBaseline, scoresByHorizonOut, identifiabilityOut,
             forecastQuantilesOut)  # fmt: skip

@@ -4,7 +4,7 @@ SpatialWavePredict is a MATLAB toolbox for fitting epidemic curves and generatin
 
 The toolbox ranks fitted models by the corrected Akaike information criterion (AICc) for likelihood fits and by a penalized Pearson statistic for method 2. It generates individual and ensemble forecasts, and scores them against a flat baseline. It also reports practical parameter identifiability and estimates the effective reproduction number from the fitted incidence curve.
 
-**Version 2.3.1+sw22** (fit revision `SW-22`, unreleased). This update includes the SW-21 rolling safeguards and SW-22 adaptive search for MATLAB and Python. Refit older models before forecasting. See the [changelog](CHANGELOG.md).
+**Version 2.3.1+sw23** (fit revision `SW-23`, unreleased). MATLAB and Python now archive each experiment and check that every report uses one complete fit. Refit older models before forecasting. See the [changelog](CHANGELOG.md).
 
 [Quick start](#quick-start) · [One-subepidemic validation](#one-subepidemic-validation) · [Use your own data](#use-your-own-data) · [Model and settings](#model-and-settings) · [Adaptive thresholds](docs/adaptive-threshold.md) · [Evaluate forecasts](#evaluate-forecasts-across-dates) · [Parameter identifiability](#parameter-identifiability) · [Reproduction number](#effective-reproduction-number) · [Output files](#output-files) · [Python version](#python-version) · [Citation](#citation)
 
@@ -46,11 +46,16 @@ spatialWaveSelfCheck();
 spatialWaveEnsembleCheck();   % ensemble weights, weighted quantiles and scores
 ```
 
-`runtests('tests')` runs the MATLAB unit tests in `tests/`. Run the following additional functions by name from the code directory in a fresh session. The [regression workflow](.github/workflows/spatialwavepredict-regression.yml) runs checks for both revisions on pushes, pull requests and manual dispatch. The three jobs use Python 3.12, GNU Octave and MATLAB R2024a. Octave runs the fixed-parameter search and the rolling file checks. MATLAB also exercises the full rolling scores and native MultiStart.
+`runtests('tests')` runs the MATLAB unit tests in `tests/`. Run the following additional functions by name from the code directory in a fresh session. The [regression workflow](.github/workflows/spatialwavepredict-regression.yml) runs regression checks on pushes, pull requests and manual dispatch. The three jobs use Python 3.12, GNU Octave and MATLAB R2024a. Octave runs the fixed-parameter search and the rolling file checks. MATLAB also exercises the full rolling scores and native MultiStart.
 
 ```matlab
-% SW-21 and SW-22
-testSpatialWaveRollingSafeguards     % corrected inputs, incomplete files, skipped refits and scoring
+% SW-23
+testAnnualOrigins                    % annual calendar and publication dates
+testSpatialWaveParameterMask         % bounds, bootstrap, parameter applicability and AICc
+testRunExports                       % manifests and score retirement
+testSpatialWaveRollingSafeguards     % readers, changed data, scoring and archive integration
+
+% SW-22
 testSpatialWaveMultiStart            % threshold selection, partial activation and stability checks
 testSpatialWaveMultiStart(true)      % free parameters with native MultiStart
 
@@ -129,6 +134,8 @@ For a smaller model search on the same data, set `npatches_fixed = 3;` and `type
 | Cumulative counts | `cumulative1 = 1` | `cumulative-<frequency>-<disease>-<datatype>-<region>-<mm-dd-yyyy>.txt` |
 
 For the quick start, the two files are `cumulative-daily-coronavirus-cases-USA-05-11-2020.txt` (calibration) and `cumulative-daily-coronavirus-cases-USA-05-31-2021.txt` (verification). To adapt the workflow, edit the assignments in the active configuration functions. Each entry point reads those files again.
+
+**Annual data.** Every forecast origin must match the month and day of row 1. For February 29, use February 28 in common years and February 29 in leap years. A verification snapshot can be published later, but it cannot contain observations from the future. The synthetic yearly preset uses July 20. If you copied the previous preset to `options.m`, update the dates and the matching input filename.
 
 **Check the incidence that will be fitted.** Cumulative input `y` becomes `[y(1); diff(y)]`. A cumulative series that starts mid-outbreak can therefore contribute its entire pre-existing total as the first observation. Supply interval counts when that baseline can be separated. Reconcile downward reporting corrections and missing intervals before fitting. Count likelihoods describe nonnegative integer counts. The raw-count path rejects negative values and warns about fractional observations.
 
@@ -324,7 +331,11 @@ trajectory = readtable(fullfile('output', ['ranked(1)-' tag suffix]));
 disp(trajectory(76:78, {'year','month','day','data','median','LB','UB'}))
 ```
 
-Rows 76–78 are the first three forecast days in this example. To check another configuration, call `options();` followed by `spatialWaveOutputTag()` to see its tag. Bootstrap size, the random seed and the input-data version can still change results under the same filename. Archive the complete output directory when comparing runs that differ on those settings.
+Rows 76–78 are the first three forecast days in this example. To check another configuration, call `options();` followed by `spatialWaveOutputTag()` to see its tag. Flat filenames can repeat across runs. Use the archives for comparisons.
+
+**Experiment archives.** The fit driver returns `archiveDir` for each area. Its directory `output/runs/<fitRunId>/fit/` contains the screen, accepted rank files, final ranking and available threshold diagnostics. Each forecast, fit report, ranking or reproduction-number report has a separate directory under the same run ID. A rolling evaluation returns `R.archiveDir` under `output/runs/rolling-*/`. The score paths in `R` point to that directory, which also retains any quiet logs. Its manifest lists each date, status and forecast directory. Only use folders with a completed `manifest.json`. Archives retain copies of results, so allow space for repeated experiments. Use separate working directories for simultaneous writers.
+
+**Current exports.** The files directly under `output/` serve existing scripts. For one internally consistent set, use the filenames listed in the chosen manifest. The WIS in `performance-calibration-topRanked-*.csv` summarizes the bootstrap fit. The `calibration_wis` column of `ensemble-weights*.csv` uses predictive draws for the ensemble rules. With scoring disabled, the forecast moves matching older score copies to `output/runs/superseded-*/` and preserves the scored archives.
 
 | To find… | Open in `output/` |
 | --- | --- |
@@ -340,6 +351,8 @@ Rows 76–78 are the first three forecast days in this example. To check another
 | Parameter uncertainty and effective reproduction number | `identifiability-*.csv`, `Rt-ranked(k)-*.csv` and `Rt-summary-*.csv` |
 
 ### Changes for existing users
+
+**Version 2.3.1+sw23 (SW-23).** Refit once after upgrading. Reports check the saved screen, final ranking, ranks and available calibration observations. A change to calibration data requires a refit. Revised future targets alone only require rescoring. Unused parameters are excluded from optimization and uncertainty summaries even if you supplied custom bounds. The decline parameter remains eligible when the configured model can activate later patches.
 
 **Version 2.3.1+sw22 (SW-21 and SW-22).** Refit once to create a complete record of the calibration inputs and all ranked files. Expect more fitting time with both adaptive settings on. Archived figures, rankings and one-component comparisons below refer to their stated revisions. The current adaptive search may select a different threshold or number of active components.
 

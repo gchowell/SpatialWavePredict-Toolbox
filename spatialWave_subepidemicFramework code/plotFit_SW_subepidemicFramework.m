@@ -114,7 +114,10 @@ typedecline2=typedecline2_INP; % 1=exponential decline in subepidemic size; 2=po
 % <======== Number of best fitting models used to generate ensemble model ========================>
 % <==============================================================================>
 
-finalRanking=loadSpatialWaveFinalRanking(strcat('./output/ABC-original-npatchesfixed-',num2str(npatches_fixed),'-onsetfixed-',num2str(onset_fixed),'-typedecline-',num2str(sum(typedecline2)),'-smoothing-',num2str(smoothfactor1),'-',cadfilename2,'-flag1-',num2str(flagss2(1)),'-method-',num2str(method1),'-dist-',num2str(dist1),'-calibrationperiod-',num2str(calibrationperiod1),'.mat'));
+fitFiles=spatialWaveFitRecord('files',cadfilename2,npatches_fixed,onset_fixed, ...
+    typedecline2,smoothfactor1,flagss2,method1,dist1,calibrationperiod1);
+finalRanking=spatialWaveFitRecord('read',fitFiles,cumulative1_INP,outbreakx,datevecfirst1_INP, ...
+    DT,caddate1,cadregion,caddisease,datatype);
 % Only the selected/refitted models have finalized rank files.
 topmodels1=1:min(topmodelsx_INP,finalRanking.numModels);
 
@@ -157,6 +160,7 @@ cc2=1;
 AICc_rank1=[];
 relativelik_rank1=[];
 
+exportDir=spatialWaveRunExport('start','fit-report',finalRanking.fitRunId);
 for rank1=topmodels1
 
     cc2=1;
@@ -200,37 +204,24 @@ for rank1=topmodels1
     % <========================================================================================>
 
 
-    % Parameter values
-    param_r=[mean(Phatss(:,1)) quantile(Phatss(:,1),0.025) quantile(Phatss(:,1),0.975)];
-
-    param_p=[mean(Phatss(:,2)) quantile(Phatss(:,2),0.025) quantile(Phatss(:,2),0.975)];
-
-    param_a=[mean(Phatss(:,3)) quantile(Phatss(:,3),0.025) quantile(Phatss(:,3),0.975)];
-
-    param_K0=[mean(Phatss(:,4)) quantile(Phatss(:,4),0.025) quantile(Phatss(:,4),0.975)];
-
-    param_q=[mean(Phatss(:,5)) quantile(Phatss(:,5),0.025) quantile(Phatss(:,5),0.975)];
-
-    param_alpha=[mean(Phatss(:,6)) quantile(Phatss(:,6),0.025) quantile(Phatss(:,6),0.975)];
-
-    param_d=[mean(Phatss(:,7)) quantile(Phatss(:,7),0.025) quantile(Phatss(:,7),0.975)];
-
-    MCSE=[std(Phatss(:,1))/sqrt(M) std(Phatss(:,2))/sqrt(M) std(Phatss(:,3))/sqrt(M) std(Phatss(:,4))/sqrt(M) std(Phatss(:,5))/sqrt(M) std(Phatss(:,6))/sqrt(M) std(Phatss(:,7))/sqrt(M)];
-
     if isfield(piiOne,'structural')
         support = piiOne.structural;
     else
         % Older fits may lack the search bounds required for a PII report.
         support = spatialWaveStructuralDiagnostics(modelIdentity.fitResult);
     end
-    hasDecline = strcmp(support.qStatus,'conditional');
-    if flag1==0
-        param_K0(:)=NaN; MCSE(4)=NaN;
-    end
-    if ~hasDecline
-        param_q(:) = NaN;
-        MCSE(5) = NaN;
-    end
+    used = spatialWaveParameterMask(flag1,method1,modelIdentity.fitResult.patchCap);
+    hasDecline = used(5) && strcmp(support.qStatus,'conditional');
+    used(5) = hasDecline;
+    % Keep the CSV layout and the finite simulation vectors. Do not report
+    % simulator placeholders as fitted values, intervals or MCSEs.
+    estimates = [mean(Phatss,1); quantile(Phatss,[0.025 0.975],1)]';
+    estimates(~used,:) = NaN;
+    MCSE = std(Phatss,0,1)/sqrt(M);
+    MCSE(~used) = NaN;
+    param_r = estimates(1,:); param_p = estimates(2,:); param_a = estimates(3,:);
+    param_K0 = estimates(4,:); param_q = estimates(5,:);
+    param_alpha = estimates(6,:); param_d = estimates(7,:);
     % store the parameters across top-ranked models
     param_rs=[param_rs;[rank1 param_r]];
     param_ps=[param_ps; [rank1 param_p]];
@@ -242,20 +233,18 @@ for rank1=topmodels1
 
     MCSES=[MCSES;[rank1 MCSE]];
 
-    cad1=strcat('r=',num2str(param_r(end,1),2),'(95%CI:',num2str(param_r(end,2),2),',',num2str(param_r(end,3),2),')');
-    cad2=strcat('p=',num2str(param_p(end,1),2),'(95%CI:',num2str(param_p(end,2),2),',',num2str(param_p(end,3),2),')')
-    cad3=strcat('a=',num2str(param_a(end,1),2),'(95%CI:',num2str(param_a(end,2),2),',',num2str(param_a(end,3),2),')')
-    cad4=strcat('K=',num2str(param_K0(end,1),3),'(95%CI:',num2str(param_K0(end,2),3),',',num2str(param_K0(end,3),3),')')
-    if hasDecline
-        cad5=strcat('q=',num2str(param_q(end,1),3),'(95%CI:',num2str(param_q(end,2),3),',',num2str(param_q(end,3),3),')');
-    else
-        cad5=sprintf('q (%s)',support.qStatus);
+    parameterNames = {'r','p','a','K','q','alpha','d'};
+    titles = cell(1,7);
+    for col=1:7
+        if used(col)
+            titles{col}=sprintf('%s=%.3g (95%% CI %.3g, %.3g)',parameterNames{col},estimates(col,:));
+            fprintf('%s\n',titles{col});
+        else
+            titles{col}=sprintf('%s (not applicable)',parameterNames{col});
+        end
     end
-
-    cad6=strcat('alpha=',num2str(param_alpha(end,1),3),'(95%CI:',num2str(param_alpha(end,2),3),',',num2str(param_alpha(end,3),3),')')
-
-    cad7=strcat('d=',num2str(param_d(end,1),3),'(95%CI:',num2str(param_d(end,2),3),',',num2str(param_d(end,3),3),')')
-
+    if ~hasDecline, titles{5}=sprintf('q (%s)',support.qStatus); end
+    cad1=titles{1}; cad2=titles{2}; cad4=titles{4}; cad5=titles{5};
 
     figure(100+rank1)
     timevect=data1(:,1);
@@ -282,19 +271,25 @@ for rank1=topmodels1
 
 
     subplot(2,4,2)
-    hist(Phatss(:,2))
-    xlabel('p')
-    hold on
-    title(cad2)
+    cla reset
+    if ~used(2)
+        axis off
+        title(cad2)
+    else
+        hist(Phatss(:,2))
+        xlabel('p')
+        hold on
+        title(cad2)
 
-    line2=[param_p(1,2) 10;param_p(1,3) 10];
+        line2=[param_p(1,2) 10;param_p(1,3) 10];
 
-    line1=plot(line2(:,1),line2(:,2),'r--');
-    set(line1,'LineWidth',2)
+        line1=plot(line2(:,1),line2(:,2),'r--');
+        set(line1,'LineWidth',2)
 
-    fittedP=localFittedLine(P0,2,120);
-    axis([min(param_p(1,2),fittedP)-0.025 max(param_p(1,3),fittedP)+0.025 0 120])
+        fittedP=localFittedLine(P0,2,120);
+        axis([min(param_p(1,2),fittedP)-0.025 max(param_p(1,3),fittedP)+0.025 0 120])
 
+    end
     set(gca,'FontSize', 16);
     set(gcf,'color','white')
 
@@ -352,14 +347,15 @@ for rank1=topmodels1
 
     [WISC,WISFS]=computeWIS(data1,data1,curves,0);
 
+    originNumber=datenum(caddate1,'mm-dd-yyyy');
     % store metrics for calibration
-    RMSECSS=[RMSECSS;[rank1 outbreakx datenum(caddate1) RMSECS_model1(end,end)]];
-    MSECSS=[MSECSS;[rank1 outbreakx datenum(caddate1) MSECS_model1(end,end)]];
-    MAECSS=[MAECSS;[rank1 outbreakx datenum(caddate1) MAECS_model1(end,end)]];
-    PICSS=[PICSS;[rank1 outbreakx datenum(caddate1) PICS_model1(end,end)]];
-    MISCSS=[MISCSS;[rank1 outbreakx datenum(caddate1) MISCS_model1(end,end)]];
+    RMSECSS=[RMSECSS;[rank1 outbreakx originNumber RMSECS_model1(end,end)]];
+    MSECSS=[MSECSS;[rank1 outbreakx originNumber MSECS_model1(end,end)]];
+    MAECSS=[MAECSS;[rank1 outbreakx originNumber MAECS_model1(end,end)]];
+    PICSS=[PICSS;[rank1 outbreakx originNumber PICS_model1(end,end)]];
+    MISCSS=[MISCSS;[rank1 outbreakx originNumber MISCS_model1(end,end)]];
 
-    WISCSS=[WISCSS;[rank1 outbreakx datenum(caddate1) WISC(end,end)]];
+    WISCSS=[WISCSS;[rank1 outbreakx originNumber WISC(end,end)]];
 
 
     % <=========================================================================================>
@@ -597,7 +593,7 @@ for rank1=topmodels1
     T = array2table(seq_doublingtimes);
     T.Properties.VariableNames(1:5) = {'i_th doubling','db mean','db 95%CI LB','db 95% CI UB','prob. i_th doubling'};
     
-    writetable(T,strcat('./output/doublingTimes-ranked(', num2str(rank1),')-',spatialWaveOutputTag(),'onsetfixed-',num2str(onset_fixed),'-typedecline-',num2str(sum(typedecline2)),'-flag1-',num2str(flag1(1)),'-method-',num2str(method1),'-dist-',num2str(dist1),'-',cadtemporal,'-',caddisease,'-',datatype,'-',cadregion,'-area-',num2str(outbreakx),'-',caddate1,'.csv'))
+    writetable(T,strcat(exportDir,filesep,'doublingTimes-ranked(', num2str(rank1),')-',spatialWaveOutputTag(),'onsetfixed-',num2str(onset_fixed),'-typedecline-',num2str(sum(typedecline2)),'-flag1-',num2str(flag1(1)),'-method-',num2str(method1),'-dist-',num2str(dist1),'-',cadtemporal,'-',caddisease,'-',datatype,'-',cadregion,'-area-',num2str(outbreakx),'-',caddate1,'.csv'))
 
 
 
@@ -750,7 +746,7 @@ performance=[topmodels1' MAECSS(:,4) MSECSS(:,4) PICSS(:,4) WISCSS(:,4) AICc_ran
 
 T = array2table(performance);
 T.Properties.VariableNames(1:7) = {'i_th-ranked model','MAE','MSE','Coverage 95%PI','WIS',labels.score,labels.support};
-writetable(T,strcat('./output/performance-calibration-topRanked-',spatialWaveOutputTag(),'onsetfixed-',num2str(onset_fixed),'-typedecline-',num2str(sum(typedecline2)),'-flag1-',num2str(flag1(1)),'-method-',num2str(method1),'-dist-',num2str(dist1),'-',cadtemporal,'-',caddisease,'-',datatype,'-',cadregion,'-area-',num2str(outbreakx),'-',caddate1,'.csv'))
+writetable(T,strcat(exportDir,filesep,'performance-calibration-topRanked-',spatialWaveOutputTag(),'onsetfixed-',num2str(onset_fixed),'-typedecline-',num2str(sum(typedecline2)),'-flag1-',num2str(flag1(1)),'-method-',num2str(method1),'-dist-',num2str(dist1),'-',cadtemporal,'-',caddisease,'-',datatype,'-',cadregion,'-area-',num2str(outbreakx),'-',caddate1,'.csv'))
 
 % <============================================================================>
 % <=================plot model parmeters for the top-ranked models =========================>
@@ -766,32 +762,22 @@ ylabel('r')
 set(gca,'FontSize', 16);
 set(gcf,'color','white')
 
-subplot(3,2,2)
-line1=plot(param_ps(:,1),param_ps(:,2:end),'-o');
-set(line1,'linewidth',2)
-xlabel('Rank among selected refits')
-ylabel('p')
-
-set(gca,'FontSize', 16);
-set(gcf,'color','white')
-
-subplot(3,2,3)
-line1=plot(param_as(:,1),param_as(:,2:end),'-o');
-set(line1,'linewidth',2)
-xlabel('Rank among selected refits')
-ylabel('a')
-
-set(gca,'FontSize', 16);
-set(gcf,'color','white')
-
-subplot(3,2,4)
-line1=plot(param_K0s(:,1),param_K0s(:,2:end),'-o');
-set(line1,'linewidth',2)
-xlabel('Rank among selected refits')
-ylabel('K_0')
-
-set(gca,'FontSize', 16);
-set(gcf,'color','white')
+blocks = {param_ps,param_as,param_K0s};
+names = {'p','a','K_0'};
+for col=1:3
+    subplot(3,2,col+1)
+    cla reset
+    values = blocks{col};
+    if any(isfinite(values(:,2)))
+        plot(values(:,1),values(:,2:end),'-o','LineWidth',2)
+        xlabel('Rank among selected refits')
+        ylabel(names{col})
+    else
+        axis off
+        title([names{col} ' (not applicable)'])
+    end
+    set(gca,'FontSize', 16);
+end
 
 subplot(3,2,5)
 cla reset
@@ -862,11 +848,11 @@ else
 
 end
 
-writetable(T,strcat('./output/parameters-topRanked-',spatialWaveOutputTag(),'onsetfixed-',num2str(onset_fixed),'-typedecline-',num2str(sum(typedecline2)),'-flag1-',num2str(flag1(1)),'-method-',num2str(method1),'-dist-',num2str(dist1),'-',cadtemporal,'-',caddisease,'-',datatype,'-',cadregion,'-area-',num2str(outbreakx),'-',caddate1,'.csv'))
+writetable(T,strcat(exportDir,filesep,'parameters-topRanked-',spatialWaveOutputTag(),'onsetfixed-',num2str(onset_fixed),'-typedecline-',num2str(sum(typedecline2)),'-flag1-',num2str(flag1(1)),'-method-',num2str(method1),'-dist-',num2str(dist1),'-',cadtemporal,'-',caddisease,'-',datatype,'-',cadregion,'-area-',num2str(outbreakx),'-',caddate1,'.csv'))
 
-writetable(T2,strcat('./output/MCSES-topRanked-',spatialWaveOutputTag(),'onsetfixed-',num2str(onset_fixed),'-typedecline-',num2str(sum(typedecline2)),'-flag1-',num2str(flag1(1)),'-method-',num2str(method1),'-dist-',num2str(dist1),'-',cadtemporal,'-',caddisease,'-',datatype,'-',cadregion,'-area-',num2str(outbreakx),'-',caddate1,'.csv'))
+writetable(T2,strcat(exportDir,filesep,'MCSES-topRanked-',spatialWaveOutputTag(),'onsetfixed-',num2str(onset_fixed),'-typedecline-',num2str(sum(typedecline2)),'-flag1-',num2str(flag1(1)),'-method-',num2str(method1),'-dist-',num2str(dist1),'-',cadtemporal,'-',caddisease,'-',datatype,'-',cadregion,'-area-',num2str(outbreakx),'-',caddate1,'.csv'))
 
-writetable(T3,strcat('./output/SCIs-topRanked-',spatialWaveOutputTag(),'onsetfixed-',num2str(onset_fixed),'-typedecline-',num2str(sum(typedecline2)),'-flag1-',num2str(flag1(1)),'-method-',num2str(method1),'-dist-',num2str(dist1),'-',cadtemporal,'-',caddisease,'-',datatype,'-',cadregion,'-area-',num2str(outbreakx),'-',caddate1,'.csv'))
+writetable(T3,strcat(exportDir,filesep,'SCIs-topRanked-',spatialWaveOutputTag(),'onsetfixed-',num2str(onset_fixed),'-typedecline-',num2str(sum(typedecline2)),'-flag1-',num2str(flag1(1)),'-method-',num2str(method1),'-dist-',num2str(dist1),'-',cadtemporal,'-',caddisease,'-',datatype,'-',cadregion,'-area-',num2str(outbreakx),'-',caddate1,'.csv'))
 
 % <========================================================================================>
 % <============ Plot estimated number of sub-epidemics and total epidemic size across top-ranked models============>
@@ -890,6 +876,10 @@ ylabel('Total epidemic wave size')
 
 set(gca,'FontSize', 24);
 set(gcf,'color','white')
+
+
+reportInfo=struct('area',outbreakx,'origin',caddate1,'calibrationWIS','bootstrap fit');
+spatialWaveRunExport('finish',exportDir,'fit-report',finalRanking.fitRunId,reportInfo);
 
 % -----------------------------------------------------------------------------
 function value = localFittedLine(P0,column,top)

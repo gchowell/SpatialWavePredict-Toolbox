@@ -58,7 +58,7 @@ _DEFAULTS = dict(
 
 
 def spatialWaveFitRevision():
-    """Name of the revision of the fitting layer: ``'SW-22'``.
+    """Name of the revision of the fitting layer: ``'SW-23'``.
 
     Port of ``spatialWaveFitRevision.m``. It is saved with every fit
     (variable ``fitRevision``) and changes only when a revision changes what
@@ -74,9 +74,11 @@ def spatialWaveFitRevision():
     incidence. SW-19 separates random streams and matches single-component
     initialization to SubEpiPredict m10. SW-20 estimates empirical dispersion
     from each ranked fit. SW-21 checks the calibration data and all saved ranks.
-    SW-22 adds fresh starts and winner verification. Refit older saved models.
+    SW-22 adds fresh starts and winner verification.
+    SW-23 excludes unused parameters before custom bounds and checks annual origins.
+    Refit older saved models.
     """
-    return "SW-22"
+    return "SW-23"
 
 
 def options_fit_settings_sw():

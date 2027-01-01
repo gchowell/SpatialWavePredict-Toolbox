@@ -35,6 +35,7 @@ from .identifiability import spatialWaveIdentifiability, spatialWavePrintPII, sp
 from .likelihood import getSpatialWaveObjective, spatialWaveObjective
 from .model import simulateSpatialWave, spatialWaveOdeOptions, spatialWavePatchCap
 from .noise import AddPoissonError, _bootstrap_dispersion
+from .parameters import _NEUTRAL, parameter_mask
 from .patch_diagnostic import spatialWavePatchDiagnostic
 from .search import (
     _map_toU,
@@ -446,6 +447,9 @@ def fitSpatialWaveModel(context, z0, LB, UB, isLog, starts=None, numstartpoints=
             "SpatialWave:ParameterDimensionMismatch",
             "Seed, bounds and scale flags must all have %d entries: [r p a K q alpha d]." % nz,
         )
+    # Direct calls (including bootstrap refits) may supply their own box.
+    used = parameter_mask(context["flag1"], context["method1"], context["npatches"])
+    LB, UB, z0 = (np.where(used, np.ravel(v), _NEUTRAL) for v in (LB, UB, z0))
     map_ = spatialWaveUnitMap("make", dict(z0=z0, LB=LB, UB=UB, isLog=isLog))
     z0 = map_.z0
     nFree = map_.nFree
@@ -1500,8 +1504,8 @@ def fittingModifiedLogisticFunctionPatchMultiple(
 
     initialSeed = I0 / npatches_fixed if onset_fixed == 1 and patchCap > 1 else I0
     LB, UB, isLog, _ = spatialWaveSearchSpace(data, flag1, method1, fitSettings, initialSeed, npatches=patchCap)
-    if patchCap == 1:
-        P0[4] = 0.0
+    used = parameter_mask(flag1, method1, patchCap)
+    P0[~used] = _NEUTRAL[~used]
 
     # Explicit fit context: the objective reads nothing from globals. The
     # decline family of the selected model is part of it.
@@ -1604,8 +1608,7 @@ def fittingModifiedLogisticFunctionPatchMultiple(
     # <=============================================================================================>
     if verbose:
         display = np.array(fitResult.parameters, dtype=float, copy=True)
-        if flag1 == 0:
-            display[3] = np.nan
+        display[~used] = np.nan
         if spatialWaveStructuralDiagnostics(fitResult, LB, UB).qStatus != "conditional":
             display[4] = np.nan
         print("\nRanked model %d, estimates [r p a K q alpha d]: %s" % (rank1, mat2str(display, 5)))

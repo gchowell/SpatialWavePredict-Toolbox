@@ -17,12 +17,14 @@ import warnings
 
 import numpy as np
 
+from ._exports import RunExport
+
 from .weight_rules import ensemble_weight_rule
 
 from .aicc import spatialWaveErrorStructure
 from .errors import SpatialWaveError, SpatialWaveWarning, lastwarn, spatialWaveWarning
 from .forecast import plotForecast_SW_subepidemicFramework
-from .io import OutputNames, writetable
+from .io import OutputNames, snapshot_rows, writetable
 from .optionsets import options as default_options
 from .optionsets import options_forecast as default_options_forecast
 from .optionsets import resolve_options
@@ -189,7 +191,15 @@ def _parse_dates(forecastDates):
                 ) from None
             dateNumbers.append(datenum(year, month, day))
         else:
-            dateNumbers.append(int(round(float(item))))
+            try:
+                number = int(item)
+                if number != item:
+                    raise ValueError
+                datevec(number)
+            except (ValueError, TypeError, OverflowError):
+                raise SpatialWaveError("SpatialWave:RollingInput",
+                                       "Forecast dates must be whole calendar dates.") from None
+            dateNumbers.append(number)
     return np.unique(np.array(dateNumbers, dtype=int))
 
 
@@ -298,7 +308,8 @@ def spatialWaveRollingForecast(
     ``forecasts`` (the quantile forecasts that were scored: date number,
     model, step, observation and 23 quantiles), the column names, ``horizon``,
     ``DT`` and the names of the files written (``scoresFile``,
-    ``summaryFile``). With ``modelErrorIntervals = True`` in the fit settings
+    ``summaryFile``). These paths point into ``R.archiveDir``, which also
+    contains a manifest linking the forecasts for all scored origins. With ``modelErrorIntervals = True`` in the fit settings
     (the setting of :func:`options_fit_settings_sw`), the intervals are
     widened by each model's earlier forecast errors
     (:func:`spatialWaveModelErrorIntervals`): ``adjustedScores`` and
@@ -387,6 +398,13 @@ def spatialWaveRollingForecast(
 
     dateNumbers = _parse_dates(forecastDates)
     nDates = dateNumbers.size
+    issues = [{} for _ in range(nDates)]
+    # Validate the entire batch before creating even the first dated snapshot.
+    if DT == 365:
+        try:
+            rowsAtDate = np.array([snapshot_rows(datevecfirst1, DT, d) for d in dateNumbers])
+        except SpatialWaveError as exc:
+            raise SpatialWaveError("SpatialWave:RollingInput", exc.message) from None
 
     # ---------------------------------------------- the most recent data file
     latestName = fileName(datestr(datenum(datevecend1), "mm-dd-yyyy"))
@@ -411,14 +429,12 @@ def spatialWaveRollingForecast(
     # number of data rows up to each date; later data needed: rows+1 ... rows+horizon
     firstNumber = datenum(datevecfirst1)
     if DT == 365:
-        rowsAtDate = np.array([datevec(d)[0] - int(datevecfirst1[0]) + 1 for d in dateNumbers])
-        onGrid = np.ones(nDates, dtype=bool)
-        steps = rowsAtDate - 1.0
+        snapshot_rows(datevecfirst1, DT, datevecend1, nLatest, publication=True)
     else:
         steps = (dateNumbers - firstNumber) / DT
         onGrid = np.abs(steps - np.round(steps)) < 1e-9
         rowsAtDate = np.round(steps).astype(int) + 1
-    if np.any(~onGrid):
+    if DT != 365 and np.any(~onGrid):
         k = int(np.flatnonzero(~onGrid)[0])
         raise SpatialWaveError(
             "SpatialWave:RollingInput",
@@ -447,7 +463,7 @@ def spatialWaveRollingForecast(
            opts.caddisease, opts.datatype, opts.cadregion)
     )  # fmt: skip
 
-    os.makedirs(output_dir, exist_ok=True)
+    roll = RunExport(output_dir, "rolling")
     scores = np.zeros((0, len(SCORES_COLUMNS)))
     identified = np.zeros((0, 4))  # [date number, rank, estimated parameters, identified]
     forecasts = np.zeros((0, 27))  # [date number, model, step, observation, 23 quantiles]
@@ -578,7 +594,7 @@ def spatialWaveRollingForecast(
 
             # ---- forecast and scores
             kwargs = dict(options=opts, options_forecast=fopts, fit_settings=fitSettings, input_dir=input_dir,
-                          output_dir=output_dir, plot=plot, include_lead_scores=True)  # fmt: skip
+                          output_dir=output_dir, plot=plot, include_lead_scores=True, _archive_info=issues[k])  # fmt: skip
             logName = ""
             if quiet:
                 buffer = io.StringIO()
@@ -589,7 +605,7 @@ def spatialWaveRollingForecast(
                             outbreakx, dateString, forecastingperiod, weight_type1, **kwargs
                         )
                 consoleText += buffer.getvalue()
-                logName = names.rolling_log()
+                logName = str(roll.folder / os.path.basename(names.rolling_log()))
                 try:
                     with open(logName, "w") as fid:
                         fid.write(consoleText)
@@ -679,15 +695,19 @@ def spatialWaveRollingForecast(
     R.summaryFile = ""
 
     nScored = int(np.sum(status[:, 4] == 1))
+    metadata = dict(area=outbreakx, dates=R.dates, status=R.status, statusColumns=R.statusColumns,
+                    notes=R.notes, horizon=forecastingperiod, weight_type=weight_type1,
+                    issues=issues, source=latestName, fitSettings=dict(fitSettings))
     if nScored == 0:
         print("\nRolling forecasts: no date was scored.")
         for k in range(nDates):
             print("  %s  %s" % (R.dates[k], notes[k]))
+        R.archiveDir = roll.publish(scored=False, **metadata)
         return R
 
     # files, named by the first and the last scored date
     names = OutputNames(opts, outbreakx, "%s-to-%s" % (datestr(np.min(scores[:, 0])), datestr(np.max(scores[:, 0]))),
-                        output_dir)  # fmt: skip
+                        roll.folder)  # fmt: skip
     dv = np.array([datevec(d) for d in scores[:, 0]], dtype=float)
     R.scoresFile = names.csv("rolling-forecast-scores", forecastingperiod, weight_type1)
     writetable(R.scoresFile, np.column_stack([dv, scores[:, 1:]]),
@@ -828,4 +848,5 @@ def spatialWaveRollingForecast(
             "Only %d date(s): differences between the models and the baseline are weak evidence at this number."
             % nScored
         )
+    R.archiveDir = roll.publish(scored=True, **metadata)
     return R

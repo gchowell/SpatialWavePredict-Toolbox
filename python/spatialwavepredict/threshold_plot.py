@@ -160,16 +160,23 @@ def _draw(fig, rows, complete, method):
                frameon=False, fontsize=10.5, labelcolor=navy)
 
 
-def plotSpatialWaveThresholdSensitivity(profile, method1=0, patchCap=None, declineFamily=None, parentThreshold=None):
+def plotSpatialWaveThresholdSensitivity(profile, method1=0, patchCap=None, declineFamily=None, parentThreshold=None,
+                                        *, input_dir="./input"):
     """Plot one local search from its numeric matrix or refinementProfile CSV.
 
     A CSV supplies its own score label. Pass method1=2 for a Pearson matrix.
+    A driver CSV beside its fit files is checked against the completed run.
+    Pass the original input_dir to check for corrected calibration counts.
     The lowest-scoring local winner matching the optional selectors determines
     the bracket. Ties favor smaller cap, family code, then parent threshold.
     A single active component has no subsequent activation to plot. Differences
     are local to this bracket. An empty profile returns None.
     """
     data, method = _read_profile(profile, method1)
+    if isinstance(profile, (str, os.PathLike)):
+        from .fit_guard import check_profile
+
+        check_profile(profile, data, method, input_dir)
     if not len(data):
         return None
     rows, complete = _bracket(data, patchCap, declineFamily, parentThreshold)

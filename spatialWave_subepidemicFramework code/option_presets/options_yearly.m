@@ -46,7 +46,8 @@ cumulative1=1; % flag to indicate if the data file contains cumulative incidence
 
 outbreakx=1;  % identifier for the spatial area of interest
 
-caddate1='11-16-2049';  % data file time stamp in format: mm-dd-yyyy
+% Synthetic annual example using the mpox counts with a July 20 anniversary.
+caddate1='07-20-2049';  % data file time stamp in format: mm-dd-yyyy
 
 cadregion='USA'; % string indicating the geographic region of the time series contained in the file (Georgia, USA, World, Asia, Africa, etc.)
 
@@ -64,7 +65,7 @@ elseif DT==365
     cadtemporal='yearly';
 end
 
-datevecfirst1=[2022 05 10]; % date corresponding to the first data point in time series data in format [year_number month_number day_number]
+datevecfirst1=[2022 07 20]; % first annual observation [year month day]
 
 datevecend1=[2079 07 20]; % date of the most recent data file in format [year_number month_number day_number]. This data file is accessed to assess forecast performance
 

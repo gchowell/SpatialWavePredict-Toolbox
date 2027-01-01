@@ -8,6 +8,8 @@ import uuid
 
 import numpy as np
 
+from ._exports import archive_fit
+
 from .aicc import criterion_labels, get_nparams, spatialWaveErrorStructure
 from .errors import SpatialWaveError, spatialWaveWarning
 from .figures import FONT_SIZE
@@ -76,8 +78,8 @@ def Run_SW_subepidemicFramework(
     ``caddate1``, ``RMSES``, ``PS``, ``relativelik_i``, ``evidenceRatio``
     (of the final ranking), ``topmodelsx``, ``finalRanking``, ``search``,
     ``ranked`` (list of Structs with the outputs of the bootstrap, in
-    search-selection order) and ``files``. (The MATLAB function returns
-    nothing.)
+    search-selection order), ``files`` (working copies) and ``archiveDir``
+    (the completed fit and its manifest).
     """
     opts = resolve_options(options, default_options)
     fitSettings = resolve_fit_settings(fit_settings)
@@ -132,6 +134,8 @@ def Run_SW_subepidemicFramework(
     DT = opts.DT
     cumulative1 = opts.cumulative1
     cadtemporal = cadtemporal_of(DT)
+    if DT == 365:
+        snapshot_rows(opts.datevecfirst1, DT, caddate1)
 
     # Name of the file containing the time series data (rows=time, cols=regions)
     datafilename1 = data_file_name(cumulative1, cadtemporal, caddisease, datatype, cadregion, caddate1)
@@ -336,6 +340,13 @@ def Run_SW_subepidemicFramework(
     finally:
         shutil.rmtree(stageDir, ignore_errors=True)
 
+    try:
+        archive = archive_fit(names, finalRanking, opts, fitSettingsSaved, datafilename1, fingerprint)
+    except Exception:
+        # A failed archive cannot authorize a later rolling cache hit.
+        os.unlink(names.finalfit_mat())
+        raise
+
     # Report (do not remove) ranked models with the same curve over the
     # calibration period, including matched decline laws.
     sameCurvePairs = spatialWaveSameCurveModels(finalRanking.fits)
@@ -383,7 +394,7 @@ def Run_SW_subepidemicFramework(
             evidenceRatio=evidenceRatio, topmodelsx=topmodelsx, timelags=timelags, data1=data1,
             finalRanking=finalRanking, sameCurvePairs=sameCurvePairs, search=search, searchRMSES=RMSESx,
             searchPS=PS, ranked=ranked, files=[search.file, names.finalfit_mat()] + finalFiles, rngInfo=rngInfo,
-            fitSettings=fitSettings, fitRevision=fitRevision,
+            fitSettings=fitSettings, fitRevision=fitRevision, archiveDir=archive,
         )  # fmt: skip
     )
     return results

@@ -25,5 +25,6 @@ function revision = spatialWaveFitRevision()
 % SW-20 estimates empirical dispersion from each ranked fit.
 % SW-21 validates rolling input and completion of the full fit.
 % SW-22 re-searches selected candidates and independently verifies the winner.
-revision = 'SW-22';
+% SW-23 applies the model's parameter mask before bounds and validates annual origins.
+revision = 'SW-23';
 end

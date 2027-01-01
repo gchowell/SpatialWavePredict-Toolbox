@@ -12,7 +12,9 @@ from scipy.special import gammaln
 
 from .errors import SpatialWaveError
 from .likelihood import getSpatialWaveObjective
+from .parameters import parameter_mask
 from .utils import Struct
+
 
 def get_nparams(method1, dist1, npatches, flag1, fixI0, onset_fixed, freeMask=None):
     """Count estimated coordinates and profiled parameters for this candidate.
@@ -23,10 +25,7 @@ def get_nparams(method1, dist1, npatches, flag1, fixI0, onset_fixed, freeMask=No
     """
     if flag1 not in range(6):
         raise SpatialWaveError("SpatialWave:InvalidModelFlag", "flag1 must be an integer from 0 to 5.")
-    applicable = np.array([
-        True, flag1 in (0, 1, 2), flag1 in (2, 4), flag1 != 0,
-        flag1 != 0 and npatches > 1, method1 in (3, 4, 5), method1 == 5,
-    ])
+    applicable = parameter_mask(flag1, method1, npatches)
     if freeMask is not None:
         free = np.asarray(freeMask, dtype=bool).ravel()
         if free.size != applicable.size:

@@ -68,6 +68,8 @@ function R = spatialWaveRollingForecast(forecastDates,forecastingperiod,outbreak
 %   dates overlap and are not independent, so a difference seen on a handful
 %   of dates is weak evidence.
 %
+%   R.archiveDir holds the rolling scores, any quiet logs and the manifest
+%   that links each scored origin to a fit and a forecast directory.
 %   OUTPUT. R.dates, R.status (one row per date), R.scores (one row per date,
 %   model and horizon), R.summary (one row per model and horizon), the column
 %   names in R.scoresColumns and R.summaryColumns, and the names of the two
@@ -174,7 +176,7 @@ else
 end
 
 % dates as numbers, in increasing order, without repeats
-if iscell(forecastDates) || ischar(forecastDates)
+if iscell(forecastDates) || ischar(forecastDates) || isstring(forecastDates)
     forecastDates=cellstr(forecastDates);
     dateNumbers=zeros(numel(forecastDates),1);
     for k=1:numel(forecastDates)
@@ -191,9 +193,25 @@ if iscell(forecastDates) || ischar(forecastDates)
     end
 else
     dateNumbers=double(forecastDates(:));
+    if any(~isfinite(dateNumbers) | dateNumbers~=fix(dateNumbers))
+        error('SpatialWave:RollingInput','Forecast dates must be whole calendar dates.');
+    end
 end
 dateNumbers=unique(dateNumbers);
 nDates=numel(dateNumbers);
+issues=cell(nDates,1);
+% Check all annual origins before creating even the first dated snapshot.
+if DT==365
+    rowsAtDate=zeros(nDates,1);
+    try
+        for k=1:nDates
+            rowsAtDate(k)=spatialWaveSnapshotRows(datevecfirst1,DT,dateNumbers(k));
+        end
+    catch err
+        if ~strcmp(err.identifier,'SpatialWave:SnapshotDateMismatch'), rethrow(err), end
+        error('SpatialWave:RollingInput','%s',err.message);
+    end
+end
 
 % ---------------------------------------------- the most recent data file
 latestName=strcat(filePrefix,datestr(datenum(datevecend1),'mm-dd-yyyy'),'.txt');
@@ -210,15 +228,13 @@ nLatest=size(latest,1);
 
 % number of data rows up to each date; later data needed: rows+1 ... rows+horizon
 if DT==365
-    dv=datevec(dateNumbers);
-    rowsAtDate=dv(:,1)-datevecfirst1(1)+1;
-    onGrid=true(nDates,1);
+    spatialWaveSnapshotRows(datevecfirst1,DT,datevecend1,nLatest,true);
 else
     steps=(dateNumbers-datenum(datevecfirst1))/DT;
     onGrid=abs(steps-round(steps))<1e-9;
     rowsAtDate=round(steps)+1;
 end
-if any(~onGrid)
+if DT~=365 && any(~onGrid)
     k=find(~onGrid,1);
     error('SpatialWave:RollingInput', ...
         ['Forecast date %s is not one of the dates of the series: the series starts on %s and has one value every %d days. ', ...
@@ -235,6 +251,7 @@ end
 % status columns: 1 date number, 2 data rows, 3 input file (1 written, 2 existing and equal to the
 % most recent file, 3 existing and different), 4 fit (0 none, 1 new, 2 reused), 5 scored (1/0),
 % 6 a toolbox warning was given (1/0), 7 seconds
+rollingFolder=spatialWaveRunExport('start','rolling','');
 status=[dateNumbers rowsAtDate nan(nDates,2) zeros(nDates,2) nan(nDates,1)];
 notes=cell(nDates,1);
 for k=1:nDates, notes{k}=''; end
@@ -357,15 +374,15 @@ for k=1:nDates
         identifiedOne=zeros(0,3); % revision SW-6: [rank, estimated parameters, identified] per ranked model
         quantilesOne=zeros(0,26); % revision SW-8: [model, step, observation, 23 quantiles]
         if quiet
-            consoleText=[consoleText evalc('[~,~,~,byHorizon,identifiedOne,quantilesOne,atLead]=plotForecast_SW_subepidemicFramework(outbreakx,dateString,forecastingperiod,weight_type1);')];
-            logName=strcat('./output/rolling-log-',spatialWaveOutputTag(nSubepidemics,smoothing,calibrationLength),cadtemporal,'-',caddisease,'-',datatype,'-',cadregion,'-area-',num2str(outbreakx),'-',dateString,'.txt');
+            consoleText=[consoleText evalc('[~,~,~,byHorizon,identifiedOne,quantilesOne,atLead,issues{k}]=plotForecast_SW_subepidemicFramework(outbreakx,dateString,forecastingperiod,weight_type1);')];
+            logName=strcat(rollingFolder,filesep,'rolling-log-',spatialWaveOutputTag(nSubepidemics,smoothing,calibrationLength),cadtemporal,'-',caddisease,'-',datatype,'-',cadregion,'-area-',num2str(outbreakx),'-',dateString,'.txt');
             fid=fopen(logName,'w');
             if fid>0
                 fwrite(fid,consoleText);
                 fclose(fid);
             end
         else
-            [~,~,~,byHorizon,identifiedOne,quantilesOne,atLead]=plotForecast_SW_subepidemicFramework(outbreakx,dateString,forecastingperiod,weight_type1);
+            [~,~,~,byHorizon,identifiedOne,quantilesOne,atLead,issues{k}]=plotForecast_SW_subepidemicFramework(outbreakx,dateString,forecastingperiod,weight_type1);
         end
         [~,warningIdentifier]=lastwarn;
         if strncmp(warningIdentifier,'SpatialWave:',12)
@@ -448,11 +465,17 @@ R.scoresFile='';
 R.summaryFile='';
 
 nScored=sum(status(:,5)==1);
+R.archiveDir=rollingFolder;
+rollInfo=struct('area',outbreakx,'weight_type',weight_type1,'issues',{issues}, ...
+    'source',latestName,'fitSettings',spatialWaveFitSettings(),'horizon',R.horizon, ...
+    'scored',nScored>0,'dates',{R.dates},'status',R.status,'statusColumns',{R.statusColumns}, ...
+    'notes',{R.notes});
 if nScored==0
     fprintf('\nRolling forecasts: no date was scored.\n');
     for k=1:nDates
         fprintf('  %s  %s\n',R.dates{k},notes{k});
     end
+    spatialWaveRunExport('finish',rollingFolder,'rolling','',rollInfo);
     return
 end
 
@@ -463,11 +486,11 @@ fileTag=strcat(spatialWaveOutputTag(nSubepidemics,smoothing,calibrationLength),'
 dv=datevec(scores(:,1));
 T=array2table([dv(:,1:3) scores(:,2:end)]);
 T.Properties.VariableNames=[{'year','month','day'} R.scoresColumns(2:end)];
-R.scoresFile=strcat('./output/rolling-forecast-scores-',fileTag);
+R.scoresFile=strcat(rollingFolder,filesep,'rolling-forecast-scores-',fileTag);
 writetable(T,R.scoresFile);
 T=array2table(summary);
 T.Properties.VariableNames(1:numel(summaryColumns))=summaryColumns;
-R.summaryFile=strcat('./output/rolling-forecast-summary-',fileTag);
+R.summaryFile=strcat(rollingFolder,filesep,'rolling-forecast-summary-',fileTag);
 writetable(T,R.summaryFile);
 
 % table on the screen
@@ -601,6 +624,7 @@ if nScored<10
     fprintf('Only %d date(s): differences between the models and the baseline are weak evidence at this number.\n',nScored);
 end
 
+spatialWaveRunExport('finish',rollingFolder,'rolling','',rollInfo);
 end
 
 % -----------------------------------------------------------------------------

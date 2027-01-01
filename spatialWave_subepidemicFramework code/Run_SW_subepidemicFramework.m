@@ -4,7 +4,8 @@
 % <============================================================================>
 
 function outcome=Run_SW_subepidemicFramework(outbreakx_pass,caddate1_pass)
-% Optional result, one per area. A successful fit has a new completed runId.
+% Optional result, one per area. A successful fit has a new runId and
+% archiveDir pointing to its complete files and manifest.json.
 % A skipped fit returns success=false and explains why no model was saved.
 
 % <============================================================================>
@@ -56,7 +57,7 @@ end
 % had been called for that area alone. Before, the data matrix was cleared
 % after the first area, so the second one failed, and the output file names
 % were built from the whole vector outbreakx.
-outcome=repmat(struct('area',[],'success',false,'reason','','runId',''),1,numel(outbreakx));
+outcome=repmat(struct('area',[],'success',false,'reason','','runId','','archiveDir',''),1,numel(outbreakx));
 if numel(outbreakx)>1
     for iArea=1:numel(outbreakx)
         outcome(iArea)=Run_SW_subepidemicFramework(outbreakx(iArea),caddate1);
@@ -112,6 +113,9 @@ end
 datafilename2=strcat(cadtemporal,'-',caddisease,'-',datatype,'-',cadregion,'-state-',num2str(outbreakx),'-',caddate1,'.txt'); % specific adjusted data file for a given region/area
 
 datevecfirst1=datevecfirst1_INP; % date corresponding to the first data point in time series data
+if DT==365
+    spatialWaveSnapshotRows(datevecfirst1,DT,caddate1);
+end
 
 datevecend1=datevecend1_INP; % date of the most recent data file in format [year_number month_number day_number]. This data file is accessed to assess forecast performance
 
@@ -389,6 +393,18 @@ for outbreak1=outbreakx
     end
 
     finalRanking=finalizeSpatialWaveFits(stagedFiles,finalFiles,fitFiles.complete,fitFiles);
+    % Keep the committed rank set, including the original screen and settings.
+    archiveInfo=struct('area',outbreakx,'origin',caddate1,'source',datafilename1, ...
+        'fitSettings',fitSettings,'numstartpoints',numstartpoints,'B',M, ...
+        'flag1',flag1,'method1',method1,'dist1',dist1,'calibrationperiod1',calibrationperiod1, ...
+        'npatches_fixed',npatches_fixed,'onset_fixed',onset_fixed, ...
+        'typedecline2',typedecline2,'smoothfactor1',smoothfactor1);
+    try
+        outcome.archiveDir=spatialWaveRunExport('fit',fitFiles,finalRanking,archiveInfo);
+    catch archiveError
+        delete(fitFiles.complete);
+        rethrow(archiveError);
+    end
     outcome.success=true;
     outcome.runId=finalRanking.fitRunId;
     rmdir(stageDir,'s');

@@ -8,7 +8,7 @@ The public workflow follows the MATLAB names, argument order and output conventi
 
 [Quick start](#quick-start) · [MATLAB to Python](#matlab-to-python) · [Options and settings](#options-and-settings) · [Differences from MATLAB](#differences-from-matlab) · [Tests and validation](#tests-and-validation)
 
-**Version 2.3.1+sw22 (SW-22, unreleased).** This package includes SW-21 and SW-22. Refit earlier results. Keep the ABC file, all ranked files and the final ranking together. The [MATLAB and Python guide](../docs/adaptive-threshold.md) explains the new search settings and diagnostics.
+**Version 2.3.1+sw23 (SW-23, unreleased).** This package includes the SW-21 rolling checks, SW-22 adaptive search and SW-23 archives and validation. Refit earlier results. Keep the ABC file, all ranked files and the final ranking together. The [MATLAB and Python guide](../docs/adaptive-threshold.md) explains the new search settings and diagnostics.
 
 With `method1=0` and `dist1=2`, the default fit estimates Pearson dispersion separately for each rank. To reproduce the rolling estimate, pass `fit_settings={"dispersionMethod": "legacy"}` to the fit runner. Refit to change dispersion. Ranked and ensemble point scores now use `point_forecast = predictive_median`, the nonnegative issued median. Trajectory files retain `model_median` and append `predictive_mean`.
 
@@ -113,7 +113,9 @@ sw.Run_SW_subepidemicFramework(options=opts)
 sw.plotForecast_SW_subepidemicFramework(None, None, 4, 1, options=opts)
 ```
 
-`input_dir=` and `output_dir=` change the two folders. Pass the same `options` (and `fit_settings`, if any) to the fit and to the functions that read it: they find the files by the names the options give.
+`input_dir=` and `output_dir=` change the two folders. Pass the same `options`, `input_dir` and `output_dir` to the fit and to each report so it can validate your calibration data. When the dated input is absent, readers still verify that the saved files belong to one completed run.
+
+Use `result[0].archiveDir` for the first fitted area and `R.archiveDir` for a rolling result. The [archive layout](../README.md#output-files) preserves repeated forecasts, including scored issues followed by prospective runs. Annual origins use the observation anniversary. Growth parameters absent from the model cannot be activated by custom bounds.
 
 ## MATLAB to Python
 

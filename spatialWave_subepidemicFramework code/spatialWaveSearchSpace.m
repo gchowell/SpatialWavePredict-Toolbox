@@ -15,9 +15,9 @@ function [LB,UB,isLog,z0] = spatialWaveSearchSpace(data,flag1,method1,settings,i
 %           Omit to use the historical joint search box. A single component
 %           always has q fixed at zero and uses the SubEpiPredict seed.
 %   LB, UB  SW-18 introduced the shared growth bounds. legacyBounds
-%           restores SW-17 limits subject to capacity feasibility. Explicit
-%           bounds take precedence subject to the same constraint. Each
-%           activated patch must also satisfy its own capacity constraint.
+%           restores SW-17 limits subject to capacity feasibility. Only
+%           bounds for parameters in the selected equation apply. Each
+%           activated patch must satisfy its own capacity constraint.
 %   isLog   true for the coordinates searched on a log scale: r, K and
 %           alpha, when the setting is on, the lower bound is positive and
 %           the parameter is free. With K between 20 and 1e8 on a linear
@@ -87,10 +87,12 @@ if flag1~=0
     end
 end
 
-% bounds set by the user
+% Ignore overrides for absent parameters before validating the box.
+[used,neutral] = spatialWaveParameterMask(flag1,method1,npatches);
+LB(~used)=neutral(~used); UB(~used)=neutral(~used);
 names = {'r','p','a','K','q'};
-if flag1==0, names={'r','p'}; end % only these enter generalized growth
 for k = 1:numel(names)
+    if ~used(k), continue, end
     lower = settings.([names{k} 'LB']);
     upper = settings.([names{k} 'UB']);
     if ~isempty(lower), LB(k) = lower(1); end
@@ -107,7 +109,6 @@ if any(~isfinite(LB)) || any(~isfinite(UB)) || any(LB>UB)
         'Bounds must be finite with lower <= upper. Check rLB ... qUB in options_fit_settings_sw.m.');
 end
 
-if singlePatch, LB(5)=0; UB(5)=0; end
 isLog = false(1,7);
 isLog(1) = settings.logScaleR;
 isLog(4) = settings.logScaleK;
@@ -117,11 +118,9 @@ isLog = isLog & LB>0 & UB>LB;
 z0 = [0.2 0.9 1 sum(data) 0.3 1 1];
 if singlePatch
     z0(1)=0.1; z0(5)=0;
-    if flag1>=3, z0(2)=1; end
     if flag1==5
         total=sum(data);
         z0(1)=1-data(1)/total;
-        z0(3)=z0(1)/log(total/data(1));
     end
 end
 z0 = min(max(z0,LB),UB);

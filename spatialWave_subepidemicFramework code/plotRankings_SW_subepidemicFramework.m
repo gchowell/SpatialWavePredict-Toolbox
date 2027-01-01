@@ -126,7 +126,10 @@ for run_id=-1
     end
     
     
-    finalRanking=loadSpatialWaveFinalRanking(strcat('./output/ABC-original-npatchesfixed-',num2str(npatches_fixed),'-onsetfixed-',num2str(onset_fixed),'-typedecline-',num2str(sum(typedecline2)),'-smoothing-',num2str(smoothfactor1),'-',cadfilename2,'-flag1-',num2str(flag1(1)),'-method-',num2str(method1),'-dist-',num2str(dist1),'-calibrationperiod-',num2str(calibrationperiod1),'.mat'));
+    fitFiles=spatialWaveFitRecord('files',cadfilename2,npatches_fixed,onset_fixed, ...
+        typedecline2,smoothfactor1,flag1,method1,dist1,calibrationperiod1);
+    finalRanking=spatialWaveFitRecord('read',fitFiles,cumulative1_INP,outbreakx,datevecfirst1_INP, ...
+        DT,caddate1,cadregion,caddisease,datatype);
     RMSES=finalRanking.RMSES;
     PS=finalRanking.PS;
     relativelik_i=finalRanking.relativelik_i;
@@ -218,13 +221,6 @@ for run_id=-1
         % <=============================================================================================>
         
         
-        P=PS(index1,:);
-        
-        r_hat=PS(index1,1)
-        p_hat=PS(index1,2)
-        a_hat=PS(index1,3)
-        K_hat=PS(index1,4)
-        
         alpha_hat=PS(index1,end-1);
         d_hat=PS(index1,end);
         
@@ -254,8 +250,11 @@ for run_id=-1
         acceptedFit=finalRanking.fits{index1};
         x=acceptedFit.componentCurves;
         support=spatialWaveStructuralDiagnostics(acceptedFit);
-        if strcmp(support.qStatus,'conditional')
-            fprintf('q = %.5g\n',acceptedFit.parameters(5));
+        used=spatialWaveParameterMask(acceptedFit.growthModel,acceptedFit.method,acceptedFit.patchCap);
+        used(5)=used(5) && strcmp(support.qStatus,'conditional');
+        parameterNames={'r','p','a','K','q','alpha','d'};
+        for col=find(used)
+            fprintf('%s = %.5g\n',parameterNames{col},acceptedFit.parameters(col));
         end
 
         % Revision SW-1: incidence without the one-case seeds of the
@@ -338,6 +337,11 @@ end
 performanceTop=[topmodels1' RMSES(topmodels1,4) relativelik_i(topmodels1)];
 
 T=spatialWaveRankingTable(performanceTop,finalRanking.fits(topmodels1),method1);
-writetable(T,strcat('./output/',labels.score,'-topRanked-',spatialWaveOutputTag(),'onsetfixed-',num2str(onset_fixed),'-typedecline-',num2str(sum(typedecline2)),'-flag1-',num2str(flag1(1)),'-method-',num2str(method1),'-dist-',num2str(dist1),'-',cadtemporal,'-',caddisease,'-',datatype,'-',cadregion,'-area-',num2str(outbreakx),'-',caddate1,'.csv'))
+exportDir=spatialWaveRunExport('start','ranking',finalRanking.fitRunId);
+writetable(T,strcat(exportDir,filesep,labels.score,'-topRanked-',spatialWaveOutputTag(),'onsetfixed-',num2str(onset_fixed),'-typedecline-',num2str(sum(typedecline2)),'-flag1-',num2str(flag1(1)),'-method-',num2str(method1),'-dist-',num2str(dist1),'-',cadtemporal,'-',caddisease,'-',datatype,'-',cadregion,'-area-',num2str(outbreakx),'-',caddate1,'.csv'))
 
+
+
+reportInfo=struct('area',outbreakx,'origin',caddate1);
+spatialWaveRunExport('finish',exportDir,'ranking',finalRanking.fitRunId,reportInfo);
 

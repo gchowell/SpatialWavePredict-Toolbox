@@ -16,8 +16,8 @@ if cumulative1==1
     data1=[data1(1);diff(data1)];
 end
 
-spatialWaveSnapshotRows(datevecfirst1,DT,datevecend1,numel(data1));
-% Annual callers pass the preceding year, daily and weekly callers the first target.
+spatialWaveSnapshotRows(datevecfirst1,DT,datevecend1,numel(data1),true);
+% Annual callers pass the exact origin, daily and weekly callers the first target.
 first = spatialWaveSnapshotRows(datevecfirst1,DT,date1) + (DT==365);
 if first < 1
     error('SpatialWave:SnapshotDateMismatch','Forecast target precedes the first observation.');

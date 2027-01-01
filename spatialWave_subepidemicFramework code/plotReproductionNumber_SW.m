@@ -36,7 +36,7 @@ function summary = plotReproductionNumber_SW(outbreakx_pass,caddate1_pass,foreca
 
 global method1 npatches_fixed onset_fixed dist1 smoothfactor1 calibrationperiod1 %#ok<GVMIS>
 
-[~,outbreakx_INP,caddate1_INP,cadregion,caddisease,datatype,DT,~,~,~,topmodelsx,~,flag1,typedecline2]=options;
+[cumulative1,outbreakx_INP,caddate1_INP,cadregion,caddisease,datatype,DT,datevecfirst1,~,~,topmodelsx,~,flag1,typedecline2]=options;
 [~,~,forecastingperiod_INP]=options_forecast;
 [typeGI,meanGI,varGI,minCoverage]=options_Rt_sw;
 rt=struct('type',typeGI,'mean',meanGI,'variance',varGI,'minCoverage',minCoverage);
@@ -56,17 +56,11 @@ switch DT
         error('SpatialWave:InvalidRtSettings','DT = %s in options.m; the toolbox reads daily (1), weekly (7) and yearly (365) data.',mat2str(DT));
 end
 distFit=spatialWaveErrorStructure(method1,dist1);
-fitStem=strcat('./output/modifiedLogisticPatch-original-npatchesfixed-',num2str(npatches_fixed), ...
-    '-onsetfixed-',num2str(onset_fixed),'-typedecline-',num2str(sum(typedecline2)),'-smoothing-',num2str(smoothfactor1),'-', ...
-    cadtemporal,'-',caddisease,'-',datatype,'-',cadregion,'-state-',num2str(outbreakx),'-',caddate1, ...
-    '-flag1-',num2str(flag1(1)),'-method-',num2str(method1),'-dist-',num2str(distFit), ...
-    '-calibrationperiod-',num2str(calibrationperiod1),'-rank-');
-if exist(strcat(fitStem,'1.mat'),'file')~=2
-    error('SpatialWave:RtFitNotFound', ...
-        ['No fit was found for the settings in options.m and the date %s (file %s). ', ...
-         'Run Run_SW_subepidemicFramework first, or check npatches_fixed, typedecline2, smoothfactor1, method1 and calibrationperiod1.'], ...
-        caddate1,strcat(fitStem,'1.mat'));
-end
+cadfilename2=strcat(cadtemporal,'-',caddisease,'-',datatype,'-',cadregion,'-state-',num2str(outbreakx),'-',caddate1);
+fitFiles=spatialWaveFitRecord('files',cadfilename2,npatches_fixed,onset_fixed, ...
+    typedecline2,smoothfactor1,flag1,method1,distFit,calibrationperiod1);
+finalRanking=spatialWaveFitRecord('read',fitFiles,cumulative1,outbreakx,datevecfirst1, ...
+    DT,caddate1,cadregion,caddisease,datatype);
 fileTag=strcat(spatialWaveOutputTag(npatches_fixed,smoothfactor1,calibrationperiod1),'onsetfixed-',num2str(onset_fixed),'-typedecline-',num2str(sum(typedecline2)),'-flag1-',num2str(flag1(1)), ...
     '-method-',num2str(method1),'-dist-',num2str(distFit),'-horizon-',num2str(forecastingperiod),'-', ...
     cadtemporal,'-',caddisease,'-',datatype,'-',cadregion,'-area-',num2str(outbreakx),'-',caddate1);
@@ -79,21 +73,19 @@ else
     fprintf('Generation interval (options_Rt_sw.m): %s, mean %g, in the time unit of the data.\n',generationNames{rt.type},rt.mean);
 end
 
+exportDir=spatialWaveRunExport('start','rt',finalRanking.fitRunId);
 summary=zeros(0,13);
 results={};
-for rank1=1:topmodelsx
-    fitName=strcat(fitStem,num2str(rank1),'.mat');
-    if exist(fitName,'file')~=2
-        break   % fewer ranked models were saved than topmodelsx
-    end
-    S=load(fitName);
+for rank1=1:min(topmodelsx,finalRanking.numModels)
+    S=load([fitFiles.prefix num2str(rank1) '.mat']);
+    assertSpatialWaveFitIdentity(S,rank1,finalRanking);
     out=spatialWaveReproductionNumber(S,forecastingperiod,rt);
     results{end+1}=out; %#ok<AGROW>
     summary=[summary;[rank1 out.atCalibrationEnd out.atEnd]]; %#ok<AGROW>
 
     T=array2table([out.time double(out.calibration) out.estimate out.median out.LB out.UB out.aboveOne]);
     T.Properties.VariableNames(1:7)={'time','calibration period (1/0)','Rt of the ranked fit','Rt median','Rt 95% LB','Rt 95% UB','share of refits with Rt above 1'};
-    writetable(T,strcat('./output/Rt-ranked(',num2str(rank1),')-',fileTag,'.csv'));
+    writetable(T,strcat(exportDir,filesep,'Rt-ranked(',num2str(rank1),')-',fileTag,'.csv'));
 
     if isnan(out.firstTime)
         warning('SpatialWave:RtNotEstimable', ...
@@ -112,7 +104,7 @@ end
 T=array2table(summary);
 T.Properties.VariableNames(1:13)={'ranked model','calibration end (time)','Rt fit','Rt median','Rt 95% LB','Rt 95% UB','share above 1', ...
     'last time','Rt fit (last)','Rt median (last)','Rt 95% LB (last)','Rt 95% UB (last)','share above 1 (last)'};
-writetable(T,strcat('./output/Rt-summary-',fileTag,'.csv'));
+writetable(T,strcat(exportDir,filesep,'Rt-summary-',fileTag,'.csv'));
 
 fprintf('\nRt at the end of the calibration period (time %g):\n',summary(1,2));
 fprintf('  %-8s %10s %10s %22s %16s\n','model','fit','median','95% interval','share above 1');
@@ -149,4 +141,8 @@ for k=1:numel(results)
     title(sprintf('Ranked model %d',k));
     set(gca,'FontSize',14);
 end
+
+reportInfo=struct('area',outbreakx,'origin',caddate1,'horizon',forecastingperiod,'generationInterval',rt);
+spatialWaveRunExport('finish',exportDir,'rt',finalRanking.fitRunId,reportInfo);
+
 end

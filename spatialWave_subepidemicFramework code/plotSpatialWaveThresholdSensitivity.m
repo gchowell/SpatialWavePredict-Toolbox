@@ -3,6 +3,7 @@ function [fig,rows] = plotSpatialWaveThresholdSensitivity(profile,method1,patchC
 %   fig = plotSpatialWaveThresholdSensitivity(profile,method1) accepts a
 %   numeric refinementProfile matrix or a refinementProfile CSV file.
 %   CSV headers identify the score. For numeric Pearson profiles pass 2.
+%   Driver CSVs beside their fit files are checked against the completed run.
 %   [fig,rows] = plotSpatialWaveThresholdSensitivity(profile,0,6,2,[],'off')
 %   displays the best local search for cap 6 and decline family 2 off screen.
 %   [] leaves a selector unrestricted. Exact score ties prefer the smaller
@@ -22,7 +23,11 @@ if ~ischar(visible) || ~any(strcmpi(visible,{'on','off'}))
     error('SpatialWave:SensitivityVisibility','Use ''on'' or ''off'' for visibility.');
 end
 if isstring(profile) && isscalar(profile), profile=char(profile); end
-if ischar(profile), [profile,method1]=readCSV(profile); end
+if ischar(profile)
+    file=profile;
+    [profile,method1]=readCSV(file);
+    spatialWaveFitRecord('profile',file,profile,method1);
+end
 if ~isnumeric(method1) || ~isscalar(method1) || ~ismember(method1,0:6)
     error('SpatialWave:InvalidMethod','method1 must be an integer from 0 to 6.');
 end

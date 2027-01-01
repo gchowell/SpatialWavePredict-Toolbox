@@ -100,7 +100,8 @@ RelLik_best=NaN;
 
 P0=full(double(PS(index1,:)));
 P0_search=P0;
-if patchCap==1, P0(5)=0; end
+[used,neutral]=spatialWaveParameterMask(flag1,method1,patchCap);
+P0(~used)=neutral(~used);
 
 % <=============================================================================================>
 % <================================ Data and fit context ======================================>
@@ -262,7 +263,7 @@ end
 % Mask unsupported entries only in the displayed copy.
 displayP=fitResult.parameters;
 support=spatialWaveStructuralDiagnostics(fitResult,LB,UB);
-if flag1==0, displayP(4)=NaN; end
+displayP(~used)=NaN;
 if ~strcmp(support.qStatus,'conditional'), displayP(5)=NaN; end
 fprintf('\nRanked model %d, estimates [r p a K q alpha d]: %s\n',rank1,mat2str(full(displayP),5));
 fprintf('Bootstrap: %d refits of ranked model %d ...\n',M,rank1);
