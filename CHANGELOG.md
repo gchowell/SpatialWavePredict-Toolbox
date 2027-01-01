@@ -6,6 +6,7 @@ The **fit revision** (`spatialWaveFitRevision.m`, `spatialWaveFitRevision()` in 
 
 ## 2.3.1+sw20 — unreleased (fit revision SW-20)
 
+- Rolling evaluation now retains observed targets after an earlier missing outcome. The score table appends direct WIS and coverage, and the summary appends counts for WIS, paired relative WIS and coverage at each lead. This also applies to intervals adjusted for past model errors. The fit revision is unchanged by this correction.
 - Refit saved models. With `method1=0` and `dist1=2`, each rank uses Pearson dispersion around its fitted incidence curve for bootstrap and forecast noise. Set `dispersionMethod` to `legacy` to reproduce the old rolling estimate.
 - Ranked and ensemble MAE, MSE and RMSE use the issued nonnegative predictive median. Trajectory files keep the model median and append `predictive_mean`. Recompute forecasts before comparing point scores.
 

@@ -562,16 +562,22 @@ def spatialWaveForecastScores(forecasts, original):
         output of :func:`spatialWaveModelErrorIntervals`)
     ``original``   the scores of the same forecasts as the forecast function
         gave them (``R.scores``): rows ``[date number, model, h, MAE, MSE,
-        coverage, WIS, WIS of the baseline]``
+        coverage, WIS, WIS of the baseline]`` optionally followed by
+        WIS and coverage (%) at the individual lead.
 
     Returns scores in the layout of ``original``. MAE and MSE are copied (they
     belong to the point forecast); coverage and WIS are computed from the
-    quantiles and averaged over the first h steps; the last column is the WIS
-    of the baseline (model 0) of the same date and horizon.
+    quantiles and averaged over the first h steps. Column 8 is the WIS
+    of the baseline (model 0) of the same date and horizon. When present,
+    columns 9 and 10 are recomputed from each individual forecast.
     """
     forecasts = np.asarray(forecasts, dtype=float).reshape(-1, 27)
-    scores = np.array(original, dtype=float, copy=True).reshape(-1, 8)
-    scores[:, 5:8] = np.nan
+    scores = np.array(original, dtype=float, copy=True)
+    if scores.ndim == 1:
+        scores = scores.reshape(-1, 10 if scores.size == 10 else 8)
+    if scores.ndim != 2 or scores.shape[1] not in (8, 10):
+        raise SpatialWaveError("SpatialWave:ForecastScores", "Expected 8 or 10 rolling score columns.")
+    scores[:, 5:] = np.nan
     if forecasts.shape[0]:
         keys = np.unique(forecasts[:, 0:2], axis=0)
     else:
@@ -593,6 +599,9 @@ def spatialWaveForecastScores(forecasts, original):
             target = (scores[:, 0] == key[0]) & (scores[:, 1] == key[1]) & (scores[:, 2] == steps[j])
             scores[target, 5] = coverOver[j]
             scores[target, 6] = wisOver[j]
+            if scores.shape[1] == 10:
+                scores[target, 8] = wisStep[j]
+                scores[target, 9] = 100 * insideStep[j]
     # the WIS of the baseline next to every row
     for i in range(scores.shape[0]):
         base = np.flatnonzero((scores[:, 0] == scores[i, 0]) & (scores[:, 1] == 0) & (scores[:, 2] == scores[i, 2]))

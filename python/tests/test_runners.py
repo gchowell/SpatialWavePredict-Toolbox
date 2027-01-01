@@ -379,7 +379,8 @@ def test_plotForecast_files_and_figures(small, small_forecast):
             np.testing.assert_allclose(np.cumsum(group[:, single]) / group[:, 1], group[:, running])
 
 
-def test_forecast_curves_extend_the_calibration_curves(small):
+def test_forecast_curves_extend_the_calibration_curves(small, small_forecast):
+    # Request the forecast that writes the 30-step files even on an isolated test worker.
     r = small.results[0]
     for k in (1, 2, 3):
         F = load_mat(_files(small.out, "Forecast-*-forecastingperiod-30-rank-%d.mat" % k)[0])
@@ -803,7 +804,7 @@ def test_rolling_forecast_scores_every_date(rolling):
     np.testing.assert_array_equal(status[:, 4], 1)  # all scored
     assert np.all(status[:, 6] > 0)
     # scores: one row per date, model (baseline and ranked 1) and horizon
-    assert R.scores.shape == (4 * 2 * 7, 8) and len(R.scoresColumns) == 8
+    assert R.scores.shape == (4 * 2 * 7, 10) and len(R.scoresColumns) == 10
     assert set(R.scores[:, 1]) == {0.0, 1.0}
     assert R.identified.shape == (4, 4)
     assert R.forecasts.shape == (4 * 2 * 7, 27)
@@ -817,7 +818,8 @@ def test_rolling_summary_averages_the_dates(rolling):
     R = rolling.R
     summary, columns = sw.spatialWaveRollingSummary(R.scores, 7)
     np.testing.assert_array_equal(summary, R.summary)
-    assert summary.shape == (2 * 7, 13) and len(columns) == 13
+    assert summary.shape == (2 * 7, 16) and len(columns) == 16
+    np.testing.assert_array_equal(summary[:, 13:], 4)
     np.testing.assert_array_equal(summary[:, 2], 4)  # dates with a score
     for model in (0, 1):
         for h in (1, 7):
@@ -906,7 +908,7 @@ def test_rolling_forecast_input_checks(rolling, tmp_path):
         warnings.simplefilter("always")
         R = sw.spatialWaveRollingForecast(["05-31-2021"], 7, AREA, 1, **kwargs)
     assert "SpatialWave:RollingDateSkipped" in _identifiers(caught)
-    assert R.scores.shape == (0, 8) and R.status[0, 4] == 0 and R.notes[0].startswith("skipped")
+    assert R.scores.shape == (0, 10) and R.status[0, 4] == 0 and R.notes[0].startswith("skipped")
     assert not os.path.isdir(str(tmp_path / "input")) or not os.listdir(str(tmp_path / "input"))
 
 

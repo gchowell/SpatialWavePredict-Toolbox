@@ -445,6 +445,8 @@ def plotForecast_SW_subepidemicFramework(
     output_dir="./output",
     plot=True,
     verbose=True,
+    *,
+    include_lead_scores=False,
 ):
     """Forecast with the ranked models and their ensembles, and score the forecasts.
 
@@ -462,6 +464,9 @@ def plotForecast_SW_subepidemicFramework(
     input_dir, output_dir : folders of the data and of the results
     plot : draw the figures (10 ranked forecasts with sub-epidemics, 11 ranked
         forecasts with intervals, 500 ensembles, 400 and 401 scores)
+
+    include_lead_scores : append WIS and 95% coverage (%) at the individual
+        lead to the fourth return value. The default keeps its seven columns.
 
     Every bootstrap parameter vector of a ranked model gives one model
     trajectory over the calibration and forecast period and 20 simulated
@@ -504,7 +509,7 @@ def plotForecast_SW_subepidemicFramework(
     performanceTop = np.zeros((0, 7))
     performanceEns = np.zeros((0, 5))
     performanceBaseline = np.zeros(0)
-    scoresByHorizonOut = np.zeros((0, 7))
+    scoresByHorizonOut = np.zeros((0, 9 if include_lead_scores else 7))
     identifiabilityOut = np.zeros((0, 3))
     piiRanked, piiRanks = [], []
     forecastQuantilesOut = np.zeros((0, 26))
@@ -947,6 +952,9 @@ def plotForecast_SW_subepidemicFramework(
                     "absolute_error_at_lead", "MAE_through_lead", "squared_error_at_lead", "MSE_through_lead", "coverage95_pct_at_lead", "coverage95_pct_through_lead"],
         )  # fmt: skip
         performanceBaseline = np.array([MAEFS_base[-1, 1], MSEFS_base[-1, 1], PIFS_base[-1, 1], WISFS_base[-1, 1]])
+
+        if include_lead_scores:
+            scoresByHorizonOut = np.column_stack([scoresByHorizonOut, wis_at_lead, coverage])
 
         if verbose:
             rowsEnd = scoresByHorizonOut[scoresByHorizon[:, 1] == forecastingperiod, :]

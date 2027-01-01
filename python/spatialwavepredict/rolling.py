@@ -37,9 +37,13 @@ SUMMARY_COLUMNS = [
     "WIS relative to baseline (typical ratio)", "share of dates better than baseline",
     "MAE relative to baseline (ratio of means)", "WIS at this step", "WIS at this step relative to baseline",
     "Coverage 95%PI at this step",
+    "dates_WIS_at_lead", "dates_WIS_relative_at_lead", "dates_coverage95_at_lead",
 ]  # fmt: skip
 
-SCORES_COLUMNS = ["date number", "model", "horizon", "MAE", "MSE", "Coverage 95%PI", "WIS", "WIS of the baseline"]
+SCORES_COLUMNS = [
+    "date number", "model", "horizon", "MAE", "MSE", "Coverage 95%PI", "WIS", "WIS of the baseline",
+    "WIS_at_lead", "coverage95_pct_at_lead",
+]
 
 STATUS_COLUMNS = ["date number", "data rows", "input file (1 written, 2 existing, 3 existing and different)",
                   "fit (1 new, 2 reused)", "scored", "toolbox warning (1/0)", "seconds"]  # fmt: skip
@@ -53,12 +57,13 @@ def spatialWaveRollingSummary(scores, horizon):
     ``scores``   one row per date, model and horizon, as collected by
                  :func:`spatialWaveRollingForecast` (``R.scores``): date
                  number, model, horizon, MAE, MSE, coverage of the 95% PI (%),
-                 WIS, WIS of the baseline. Model 0 is the baseline. The scores
-                 of horizon h are averages over the first h time units.
+                 WIS, WIS of the baseline, WIS at h and coverage at h (%).
+                 Model 0 is the baseline. Columns 4 to 8 use the first h
+                 observations. Columns 9 and 10 need only the target at h.
     ``horizon``  the largest horizon
 
     Returns ``(summary, columns)``. One row per model and horizon; columns
-    (numbered from 1): 1 model; 2 horizon h; 3 number of dates with a score;
+    (numbered from 1): 1 model; 2 horizon h; 3 dates with MAE through h;
     4 MAE over the first h time units, mean over the dates; 5 coverage of the
     95% PI over the first h time units (%); 6 WIS over the first h time units;
     7 WIS relative to the baseline, ratio of means; 8 the same, typical ratio
@@ -67,68 +72,60 @@ def spatialWaveRollingSummary(scores, horizon):
     relative to the baseline, ratio of means; 11 WIS at step h alone; 12 WIS
     at step h alone relative to the baseline; 13 coverage at step h alone.
 
-    The score at step h alone is recovered from the averages:
-    ``h*score(h) - (h-1)*score(h-1)``.
+    Columns 14 to 16 count dates with WIS at h, dates paired with a
+    baseline WIS at h and dates with coverage at h. A row with only direct
+    scores has zero complete dates and missing through-horizon scores.
+
+    Legacy eight-column scores return 13 columns. They can only recover
+    single steps from consecutive finite cumulative averages.
     """
-    columns = list(SUMMARY_COLUMNS)
-    summary = np.zeros((0, 13))
     scores = np.asarray(scores, dtype=float)
+    if scores.ndim == 1:
+        scores = scores.reshape(-1, 10 if scores.size == 10 else 8)
+    if scores.ndim != 2 or scores.shape[1] not in (8, 10):
+        raise ValueError("Expected 8 legacy or 10 current rolling score columns.")
+    direct = scores.shape[1] == 10
+    columns = list(SUMMARY_COLUMNS if direct else SUMMARY_COLUMNS[:13])
+    summary = np.zeros((0, len(columns)))
     if scores.size == 0:
         return summary, columns
-    scores = scores.reshape(-1, 8)
     horizon = int(horizon)
     dates = np.unique(scores[:, 0])
     models = np.unique(scores[:, 1])
     nDates = dates.size
 
-    # scores of each model as date-by-horizon arrays (NaN where there is no row)
-    maeOf, covOf, wisOf = [], [], []
-    for model in models:
-        mae = np.full((nDates, horizon), np.nan)
-        cov = np.full((nDates, horizon), np.nan)
-        wis = np.full((nDates, horizon), np.nan)
-        rowsModel = scores[scores[:, 1] == model, :]
-        dateIndex = np.searchsorted(dates, rowsModel[:, 0])
-        for k in range(rowsModel.shape[0]):
-            h = int(rowsModel[k, 2])
-            if 1 <= h <= horizon:
-                mae[dateIndex[k], h - 1] = rowsModel[k, 3]
-                cov[dateIndex[k], h - 1] = rowsModel[k, 5]
-                wis[dateIndex[k], h - 1] = rowsModel[k, 6]
-        maeOf.append(mae)
-        covOf.append(cov)
-        wisOf.append(wis)
-
-    baseIdx = np.flatnonzero(models == 0)
-    base = int(baseIdx[0]) if baseIdx.size else None
-    steps = np.tile(np.arange(1, horizon + 1, dtype=float), (nDates, 1))
-
-    def atStep(avg):
-        return steps * avg - (steps - 1) * np.column_stack([np.zeros(nDates), avg[:, :-1]])
-
-    rows = []
-    for m, model in enumerate(models):
-        maeM, covM, wisM = maeOf[m], covOf[m], wisOf[m]
-        # scores at step h alone
-        wisStep = atStep(wisM)
-        covStep = atStep(covM)
-        if base is None:
-            maeB = np.full((nDates, horizon), np.nan)
-            wisB = maeB
-            wisStepB = maeB
+    # Align the baseline by origin and lead, even if some models have missing rows.
+    def model_scores(model):
+        values = np.full((5, nDates, horizon), np.nan)
+        rows = scores[(scores[:, 1] == model) & (scores[:, 2] >= 1) & (scores[:, 2] <= horizon)]
+        date = np.searchsorted(dates, rows[:, 0])
+        lead = rows[:, 2].astype(int) - 1
+        values[:3, date, lead] = rows[:, [3, 5, 6]].T
+        if direct:
+            # A missing earlier outcome invalidates the average, not this lead.
+            values[3:, date, lead] = rows[:, 8:10].T
         else:
-            maeB = maeOf[base]
-            wisB = wisOf[base]
-            wisStepB = atStep(wisB)
+            steps = np.arange(1, horizon + 1)
+            for dest, src in ((3, 2), (4, 1)):
+                totals = values[src] * steps
+                values[dest] = np.diff(totals, axis=1, prepend=0.0)
+        return values
+
+    baseline = model_scores(0)
+    maeB, _, wisB, wisStepB, _ = baseline
+    rows = []
+    for model in models:
+        maeM, covM, wisM, wisStep, covStep = baseline if model == 0 else model_scores(model)
         for h in range(horizon):
-            row = np.full(13, np.nan)
-            row[0] = model
-            row[1] = h + 1
             have = np.isfinite(maeM[:, h])
-            row[2] = np.sum(have)
-            if row[2] == 0:
+            haveStep = np.isfinite(wisStep[:, h])
+            haveCovStep = np.isfinite(covStep[:, h])
+            if not (have.any() or (direct and (haveStep.any() or haveCovStep.any()))):
                 continue
-            row[3] = np.mean(maeM[have, h])
+            row = np.full(len(columns), np.nan)
+            row[:3] = model, h + 1, have.sum()
+            if have.any():
+                row[3] = np.mean(maeM[have, h])
             haveCov = np.isfinite(covM[:, h])
             if np.any(haveCov):
                 row[4] = np.mean(covM[haveCov, h])
@@ -149,15 +146,15 @@ def spatialWaveRollingSummary(scores, horizon):
             bothMAE = have & np.isfinite(maeB[:, h])
             if np.any(bothMAE) and np.sum(maeB[bothMAE, h]) > 0:
                 row[9] = np.sum(maeM[bothMAE, h]) / np.sum(maeB[bothMAE, h])
-            haveStep = np.isfinite(wisStep[:, h])
             if np.any(haveStep):
                 row[10] = np.mean(wisStep[haveStep, h])
             bothStep = haveStep & np.isfinite(wisStepB[:, h])
             if np.any(bothStep) and np.sum(wisStepB[bothStep, h]) > 0:
                 row[11] = np.sum(wisStep[bothStep, h]) / np.sum(wisStepB[bothStep, h])
-            haveCovStep = np.isfinite(covStep[:, h])
             if np.any(haveCovStep):
                 row[12] = np.mean(covStep[haveCovStep, h])
+            if direct:
+                row[13:] = haveStep.sum(), bothStep.sum(), haveCovStep.sum()
             rows.append(row)
     if rows:
         summary = np.vstack(rows)
@@ -454,7 +451,7 @@ def spatialWaveRollingForecast(
     )  # fmt: skip
 
     os.makedirs(output_dir, exist_ok=True)
-    scores = np.zeros((0, 8))
+    scores = np.zeros((0, len(SCORES_COLUMNS)))
     identified = np.zeros((0, 4))  # [date number, rank, estimated parameters, identified]
     forecasts = np.zeros((0, 27))  # [date number, model, step, observation, 23 quantiles]
 
@@ -600,7 +597,7 @@ def spatialWaveRollingForecast(
 
             # ---- forecast and scores
             kwargs = dict(options=opts, options_forecast=fopts, fit_settings=fitSettings, input_dir=input_dir,
-                          output_dir=output_dir, plot=plot)  # fmt: skip
+                          output_dir=output_dir, plot=plot, include_lead_scores=True)  # fmt: skip
             logName = ""
             if quiet:
                 buffer = io.StringIO()
@@ -649,7 +646,7 @@ def spatialWaveRollingForecast(
                 scores = np.vstack([
                     scores,
                     np.column_stack([np.full(byHorizon.shape[0], dateColumn), byHorizon[:, :6],
-                                     baseWIS[byHorizon[:, 1].astype(int) - 1]]),
+                                     baseWIS[byHorizon[:, 1].astype(int) - 1], byHorizon[:, 7:9]]),
                 ])  # fmt: skip
                 status[k, 4] = 1
                 identified = np.vstack([
@@ -689,8 +686,8 @@ def spatialWaveRollingForecast(
     R.identified = identified
     R.forecasts = forecasts
     R.DT = DT
-    R.adjustedScores = np.zeros((0, 8))
-    R.adjustedSummary = np.zeros((0, 13))
+    R.adjustedScores = np.zeros((0, len(SCORES_COLUMNS)))
+    R.adjustedSummary = np.zeros((0, len(SUMMARY_COLUMNS)))
     R.intervalScales = np.zeros((0, 5))
     R.identifiedColumns = ["date number", "ranked model", "estimated parameters", "identified parameters"]
     R.byDateColumns = []
@@ -711,9 +708,8 @@ def spatialWaveRollingForecast(
                         output_dir)  # fmt: skip
     dv = np.array([datevec(d) for d in scores[:, 0]], dtype=float)
     R.scoresFile = names.csv("rolling-forecast-scores", forecastingperiod, weight_type1)
-    writetable(R.scoresFile, np.column_stack([dv, scores[:, 1:8]]),
-               ["year", "month", "day", "model", "horizon", "MAE", "MSE", "Coverage 95%PI", "WIS",
-                "WIS of the baseline"])  # fmt: skip
+    writetable(R.scoresFile, np.column_stack([dv, scores[:, 1:]]),
+               ["year", "month", "day"] + SCORES_COLUMNS[1:])
     R.summaryFile = names.csv("rolling-forecast-summary", forecastingperiod, weight_type1)
     writetable(R.summaryFile, summary, summaryColumns)
 
@@ -746,12 +742,12 @@ def spatialWaveRollingForecast(
 
     for title, col in blocks:
         print("\n%s" % title)
-        print("  %-14s %6s" % (" ", "dates") + "".join(" %8s" % ("h=%d" % h) for h in shown))
+        print("  %-14s %6s" % (" ", "max n") + "".join(" %8s" % ("h=%d" % h) for h in shown))
         for m in models:
             if m == 0 and col in (7, 8, 9, 12):
                 continue
             rowsModel = summary[summary[:, 0] == m, :]
-            line = "  %-14s %6d" % (modelLabel(m), int(np.max(rowsModel[:, 2])))
+            line = "  %-14s %6d" % (modelLabel(m), int(np.max(rowsModel[:, 14 if col == 12 else 2])))
             for h in shown:
                 value = rowsModel[rowsModel[:, 1] == h, col - 1]
                 value = float(value[0]) if value.size else float("nan")
@@ -793,9 +789,9 @@ def spatialWaveRollingForecast(
         R.adjustedScoresFile = R.scoresFile.replace("rolling-forecast-scores-", "rolling-forecast-scores-modelerror-")
         dvA = np.array([datevec(d) for d in R.adjustedScores[:, 0]], dtype=float)
         writetable(
-            R.adjustedScoresFile, np.column_stack([dvA, R.adjustedScores[:, 1:8]]),
+            R.adjustedScoresFile, np.column_stack([dvA, R.adjustedScores[:, 1:]]),
             ["year", "month", "day", "model", "horizon", "MAE", "MSE", "Coverage 95%PI (widened)", "WIS (widened)",
-             "WIS of baseline"],
+             "WIS of baseline"] + SCORES_COLUMNS[8:],
         )  # fmt: skip
         print(
             "\nIntervals widened by the earlier forecast errors of each model (modelErrorIntervals = true). "

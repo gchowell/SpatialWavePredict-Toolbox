@@ -3,7 +3,7 @@
 % < Author: Gerardo Chowell  ==================================================>
 % <============================================================================>
 
-function [performanceTop, performanceEns, performanceBaseline, scoresByHorizonOut, identifiabilityOut, forecastQuantilesOut]=plotForecast_SW_subepidemicFramework(outbreakx_pass,caddate1_pass,forecastingperiod_pass,weight_type1_pass)
+function [performanceTop, performanceEns, performanceBaseline, scoresByHorizonOut, identifiabilityOut, forecastQuantilesOut, scoresAtLeadOut]=plotForecast_SW_subepidemicFramework(outbreakx_pass,caddate1_pass,forecastingperiod_pass,weight_type1_pass)
 
 % Revision SW-3. Third output: the flat baseline at the full horizon,
 % [MAE MSE coverage WIS]. Fourth output: the scores of every horizon, the
@@ -23,6 +23,9 @@ identifiabilityOut=zeros(0,3); piiRanked={}; piiRanks=[];
 % output). spatialWaveRollingForecast.m keeps them so that intervals can be
 % widened by past forecast errors (spatialWaveModelErrorIntervals.m).
 forecastQuantilesOut=zeros(0,26);
+% Seventh output follows the row order of the fourth output.
+% Columns are WIS and 95% coverage (%) at the individual lead.
+scoresAtLeadOut=zeros(0,2);
 scoresByHorizon=[];
 
 % Generate short-term forecasts - incidence
@@ -1108,6 +1111,7 @@ if getperformance
 
         % fourth output of the function: the table just written
         scoresByHorizonOut=[scoresByHorizon relativeWIS];
+        scoresAtLeadOut=[wisAtLead coverage];
 
         % third output of the function: the baseline at the full horizon
         performanceBaseline=[MAEFS_base(end,2) MSEFS_base(end,2) PIFS_base(end,2) WISFS_base(end,2)];

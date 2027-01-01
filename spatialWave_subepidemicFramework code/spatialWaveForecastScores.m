@@ -7,21 +7,25 @@ function scores = spatialWaveForecastScores(forecasts,original)
 %               output of spatialWaveModelErrorIntervals.m)
 %   original    the scores of the same forecasts as the forecast script gave
 %               them (R.scores): rows [date number, model, h, MAE, MSE,
-%               coverage, WIS, WIS of the baseline]
+%               coverage, WIS, WIS of the baseline, WIS at h, coverage at h].
+%               Legacy rows without the last two columns are accepted.
 %
 %   scores      the layout of original. MAE and MSE are copied from original
 %               (they belong to the point forecast, which the quantiles do
 %               not change); coverage and WIS are computed from the
 %               quantiles (spatialWaveQuantileScores.m) and averaged over the
-%               first h steps; the last column is the WIS of the baseline
-%               (model 0) of the same date and horizon.
+%               first h steps. Column 8 is the WIS of the baseline
+%               (model 0) of the same date and horizon. Columns 9 and 10,
+%               when present, are scored from the new quantiles at h.
 %
 %   Called with R.forecasts it reproduces R.scores. Called with widened
 %   forecasts it gives the scores of the widened intervals.
 %
 %   Revision SW-8.
 scores=original;
+direct=size(scores,2)==10;
 scores(:,6:8)=NaN;
+if direct, scores(:,9:10)=NaN; end
 keys=unique(forecasts(:,1:2),'rows');
 for k=1:size(keys,1)
     rows=find(forecasts(:,1)==keys(k,1) & forecasts(:,2)==keys(k,2));
@@ -38,6 +42,10 @@ for k=1:size(keys,1)
         target=scores(:,1)==keys(k,1) & scores(:,2)==keys(k,2) & scores(:,3)==steps(j);
         scores(target,6)=coverOver(j);
         scores(target,7)=wisOver(j);
+        if direct
+            scores(target,9)=wisStep(j);
+            scores(target,10)=100*insideStep(j);
+        end
     end
 end
 % the WIS of the baseline next to every row

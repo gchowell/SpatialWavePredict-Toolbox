@@ -189,6 +189,12 @@ disp(R.summary)     % Column labels in R.summaryColumns
 
 The by-horizon score CSV records the effective averaging window in `baseline_window`. The baseline predicts the recent mean at every horizon (last seven observations for daily data, last observation for weekly or yearly data). Its intervals use historical errors of the same rule within the calibration series. Scores **over $h$** average the first $h$ forecast steps. The rolling summary also reports WIS and coverage **at step $h$** across origins. For example, a forecast may be accurate in week one and miss a turn in week two. The score over 14 days will average those periods together.
 
+**Missing verification outcomes.** If lead 2 is missing and lead 3 is observed, the origin still contributes to WIS and 95% coverage at lead 3. Scores through lead 3 require all three observations. This applies to missing values within the verification series. The driver still skips origins that extend beyond the end of the file.
+
+`R.scores` and its CSV append `WIS_at_lead` and `coverage95_pct_at_lead`. The first eight columns of `R.scores` retain their order. In `R.summary`, `dates` counts origins with MAE through the given lead. Columns 14–16 give the separate counts for WIS at that lead (`dates_WIS_at_lead`), WIS paired with a baseline on the same dates (`dates_WIS_relative_at_lead`), and coverage at that lead (`dates_coverage95_at_lead`). A row can have `dates = 0` and valid scores at that lead.
+
+The summary function still accepts legacy eight-column matrices and returns 13 columns for them. Those matrices cannot recover individual scores after a gap. Rerun rolling evaluation with unchanged data and settings to regenerate the scores using eligible saved fits.
+
 | Rolling WIS comparison | Interpretation |
 | --- | --- |
 | Ratio of means | Mean model WIS divided by mean baseline WIS on paired origins. Below 1 favors the model. |

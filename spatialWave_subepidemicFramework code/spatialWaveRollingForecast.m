@@ -50,7 +50,12 @@ function R = spatialWaveRollingForecast(forecastDates,forecastingperiod,outbreak
 %   SCORES. As in the file performance-forecasting-byHorizon-...csv, the score
 %   "over h" is the average over the first h time units of a forecast; the
 %   score "at step h" is that of time unit h alone. Both are averaged over
-%   the dates. Three comparisons with the baseline are given for the WIS:
+%   the dates. An observation after a missing target contributes at its own
+%   step. A score over h requires all h observations. R.scores keeps WIS
+%   and 95% coverage (%) at each step in columns 9 and 10. R.summary
+%   reports the respective date counts, including paired dates for relative
+%   WIS, in columns 14 to 16.
+%   Three comparisons with the baseline are given for the WIS:
 %     ratio of means   mean WIS of the model / mean WIS of the baseline; dates
 %                      with large counts weigh more
 %     typical ratio    geometric mean over the dates of (WIS of the model /
@@ -235,7 +240,7 @@ for k=1:nDates, notes{k}=''; end
 fprintf('\nRolling forecasts: %d date(s) from %s to %s, horizon %d, area %d, %s %s %s (%s).\n', ...
     nDates,datestr(dateNumbers(1),'mm-dd-yyyy'),datestr(dateNumbers(end),'mm-dd-yyyy'),forecastingperiod,outbreakx,cadtemporal,caddisease,datatype,cadregion);
 
-scores=zeros(0,8);
+scores=zeros(0,10);
 identified=zeros(0,4); % revision SW-6: [date number, rank, estimated parameters, identified]
 forecasts=zeros(0,27); % revision SW-8: [date number, model, step, observation, 23 quantiles]
 for k=1:nDates
@@ -367,7 +372,7 @@ for k=1:nDates
         identifiedOne=zeros(0,3); % revision SW-6: [rank, estimated parameters, identified] per ranked model
         quantilesOne=zeros(0,26); % revision SW-8: [model, step, observation, 23 quantiles]
         if quiet
-            consoleText=[consoleText evalc('[~,~,~,byHorizon,identifiedOne,quantilesOne]=plotForecast_SW_subepidemicFramework(outbreakx,dateString,forecastingperiod,weight_type1);')];
+            consoleText=[consoleText evalc('[~,~,~,byHorizon,identifiedOne,quantilesOne,atLead]=plotForecast_SW_subepidemicFramework(outbreakx,dateString,forecastingperiod,weight_type1);')];
             logName=strcat('./output/rolling-log-',spatialWaveOutputTag(nSubepidemics,smoothing,calibrationLength),cadtemporal,'-',caddisease,'-',datatype,'-',cadregion,'-area-',num2str(outbreakx),'-',dateString,'.txt');
             fid=fopen(logName,'w');
             if fid>0
@@ -375,7 +380,7 @@ for k=1:nDates
                 fclose(fid);
             end
         else
-            [~,~,~,byHorizon,identifiedOne,quantilesOne]=plotForecast_SW_subepidemicFramework(outbreakx,dateString,forecastingperiod,weight_type1);
+            [~,~,~,byHorizon,identifiedOne,quantilesOne,atLead]=plotForecast_SW_subepidemicFramework(outbreakx,dateString,forecastingperiod,weight_type1);
         end
         [~,warningIdentifier]=lastwarn;
         if strncmp(warningIdentifier,'SpatialWave:',12)
@@ -400,7 +405,7 @@ for k=1:nDates
             baseRows=byHorizon(byHorizon(:,1)==0,:);
             baseWIS=nan(forecastingperiod,1);
             baseWIS(baseRows(:,2))=baseRows(:,6);
-            scores=[scores;[dateNumbers(k)+zeros(size(byHorizon,1),1) byHorizon(:,1:6) baseWIS(byHorizon(:,2))]]; %#ok<AGROW>
+            scores=[scores;[dateNumbers(k)+zeros(size(byHorizon,1),1) byHorizon(:,1:6) baseWIS(byHorizon(:,2)) atLead]]; %#ok<AGROW>
             status(k,5)=1;
             identified=[identified;[dateNumbers(k)+zeros(size(identifiedOne,1),1) identifiedOne]]; %#ok<AGROW>
             forecasts=[forecasts;[dateNumbers(k)+zeros(size(quantilesOne,1),1) quantilesOne]]; %#ok<AGROW>
@@ -434,14 +439,15 @@ R.status=status;
 R.statusColumns={'date number','data rows','input file (1 written, 2 existing, 3 existing and different)','fit (1 new, 2 reused)','scored','toolbox warning (1/0)','seconds'};
 R.notes=notes;
 R.scores=scores;
-R.scoresColumns={'date number','model','horizon','MAE','MSE','Coverage 95%PI','WIS','WIS of the baseline'};
+R.scoresColumns={'date number','model','horizon','MAE','MSE','Coverage 95%PI','WIS','WIS of the baseline', ...
+    'WIS_at_lead','coverage95_pct_at_lead'};
 R.summary=summary;
 R.byDate=zeros(0,3);
 R.identified=identified;
 R.forecasts=forecasts;
 R.DT=DT;
-R.adjustedScores=zeros(0,8);
-R.adjustedSummary=zeros(0,13);
+R.adjustedScores=zeros(0,size(scores,2));
+R.adjustedSummary=zeros(0,numel(summaryColumns));
 R.intervalScales=zeros(0,5);
 R.identifiedColumns={'date number','ranked model','estimated parameters','identified parameters'};
 R.byDateColumns={};
@@ -464,8 +470,8 @@ fileTag=strcat(spatialWaveOutputTag(nSubepidemics,smoothing,calibrationLength),'
     '-horizon-',num2str(forecastingperiod),'-weight_type-',num2str(weight_type1),'-',cadtemporal,'-',caddisease,'-',datatype,'-',cadregion, ...
     '-area-',num2str(outbreakx),'-',datestr(min(scores(:,1)),'mm-dd-yyyy'),'-to-',datestr(max(scores(:,1)),'mm-dd-yyyy'),'.csv');
 dv=datevec(scores(:,1));
-T=array2table([dv(:,1:3) scores(:,2:8)]);
-T.Properties.VariableNames(1:10)={'year','month','day','model','horizon','MAE','MSE','Coverage 95%PI','WIS','WIS of the baseline'};
+T=array2table([dv(:,1:3) scores(:,2:end)]);
+T.Properties.VariableNames=[{'year','month','day'} R.scoresColumns(2:end)];
 R.scoresFile=strcat('./output/rolling-forecast-scores-',fileTag);
 writetable(T,R.scoresFile);
 T=array2table(summary);
@@ -490,7 +496,7 @@ blocks={'WIS over the first h time units, relative to the baseline (ratio of mea
         'Coverage of the 95% prediction interval over the first h time units (%; nominal 95)',5};
 for b=1:size(blocks,1)
     fprintf('\n%s\n',blocks{b,1});
-    fprintf('  %-14s %6s',' ','dates');
+    fprintf('  %-14s %6s',' ','max n');
     for h=shown
         fprintf(' %8s',sprintf('h=%d',h));
     end
@@ -508,7 +514,9 @@ for b=1:size(blocks,1)
         end
         fprintf('  %-14s',modelLabel);
         rowsModel=summary(summary(:,1)==m,:);
-        fprintf(' %6d',max(rowsModel(:,3)));
+        countCol=3;
+        if blocks{b,2}==12, countCol=15; end % paired dates for the lead-specific ratio
+        fprintf(' %6d',max(rowsModel(:,countCol)));
         for h=shown
             value=rowsModel(rowsModel(:,2)==h,blocks{b,2});
             if isempty(value), value=NaN; end
@@ -558,7 +566,8 @@ if modelErrorSettings.modelErrorIntervals && ~isempty(forecasts)
     R.adjustedScoresFile=strrep(R.scoresFile,'rolling-forecast-scores-','rolling-forecast-scores-modelerror-');
     adjustedOut=[datevec(R.adjustedScores(:,1)) R.adjustedScores];
     adjustedTable=array2table(adjustedOut(:,[1:3 8:end]));
-    adjustedTable.Properties.VariableNames(1:10)={'year','month','day','model','horizon','MAE','MSE','Coverage 95%PI (widened)','WIS (widened)','WIS of baseline'};
+    adjustedTable.Properties.VariableNames=[{'year','month','day','model','horizon','MAE','MSE', ...
+        'Coverage 95%PI (widened)','WIS (widened)','WIS of baseline'} R.scoresColumns(9:10)];
     writetable(adjustedTable,R.adjustedScoresFile);
 
     fprintf('\nIntervals widened by the earlier forecast errors of each model (modelErrorIntervals = true). The median forecasts are unchanged.\n');
