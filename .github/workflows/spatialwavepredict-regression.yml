@@ -48,7 +48,10 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install --no-install-recommends -y octave octave-statistics gnuplot-nox ghostscript fonts-freefont-otf
-      - name: SW-21 | Octave rolling safeguards without MATLAB tables
+      - name: SW-23 | Octave annual dates, parameter masks and archive publication
+        working-directory: 'spatialWave_subepidemicFramework code'
+        run: octave-cli --quiet --no-init-file --no-history --eval "pkg load statistics; testAnnualOrigins(); testSpatialWaveParameterMask(); testRunExports();"
+      - name: SW-23 | Octave fit readers and rolling safeguards without MATLAB tables
         working-directory: 'spatialWave_subepidemicFramework code'
         run: octave-cli --quiet --no-init-file --no-history --eval "pkg load statistics; testSpatialWaveRollingSafeguards(false);"
       - name: SW-22 | Octave adaptive multistart
@@ -107,7 +110,17 @@ jobs:
             assert(numel(results) >= 15, 'Expected at least 15 MATLAB unit tests.');
             assertSuccess(results);
       # Run independent checks even after an earlier failure and keep the job red on any failure.
-      - name: SW-21 | MATLAB rolling safeguards and forecast scores
+      - name: SW-23 | MATLAB dates, parameter masks and archives
+        if: ${{ !cancelled() && steps.setup_matlab.outcome == 'success' }}
+        uses: matlab-actions/run-command@6ae2bf9f18a9a17cac2dea4f3b7c57b15ab36fde # v3
+        with:
+          command: >-
+            cd('spatialWave_subepidemicFramework code');
+            addpath(pwd);
+            testAnnualOrigins();
+            testSpatialWaveParameterMask();
+            testRunExports();
+      - name: SW-23 | MATLAB fit readers, repeated forecasts and rolling scores
         if: ${{ !cancelled() && steps.setup_matlab.outcome == 'success' }}
         uses: matlab-actions/run-command@6ae2bf9f18a9a17cac2dea4f3b7c57b15ab36fde # v3
         with:
