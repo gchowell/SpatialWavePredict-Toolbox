@@ -1,0 +1,120 @@
+name: SpatialWavePredict MATLAB diagnostics
+
+# Upload this file under its own name in .github/workflows.
+# The diagnostic runs only when this file changes on main or when requested manually.
+"on":
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/spatial-matlab-diagnostic.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  matlab:
+    name: MATLAB R2024a
+    runs-on: ubuntu-22.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: matlab-actions/setup-matlab@31e8a613854930ab264642ff7484d4461689f95c # v3
+        with:
+          release: R2024a
+          products: >-
+            Optimization_Toolbox
+            Global_Optimization_Toolbox
+            Statistics_and_Machine_Learning_Toolbox
+      - name: Prepare regression checks
+        run: |
+          cat > spatialDiagnostic.m <<'MATLAB'
+          function spatialDiagnostic()
+          % Use the same starting directory and order as the original failing step.
+          root = fullfile(pwd, 'spatialWave_subepidemicFramework code');
+          report = fullfile(pwd, 'spatial-checks.txt');
+          cd(root);
+          addpath(root);
+          checks = {
+              @() testSW15()
+              @() testSW18()
+              @() testSpatialWaveActivationAccuracy()
+              @() testSpatialWaveAdaptiveThreshold(false,true)
+              @() testSpatialWaveAdaptiveThreshold(true,false)
+              @() testSpatialWaveThresholdSensitivity()
+              @() testSpatialWaveFirstActivation()
+              @() testSpatialWavePatchDiagnostic()
+              @() testSpatialWaveReproducibility()
+              @() testStructuralDiagnostics()
+              @() testAICcLabels()
+              @() testBenchmarkPointScores()
+              @() testEnsembleWeightRules()
+              @() testForecastRevisions()
+              @() testIssuedWIS()
+              @() testPointForecastMedians()
+              @() testRollingLeadScores()
+          };
+          fid = fopen(report, 'w');
+          assert(fid >= 0, 'Cannot create the diagnostic report.');
+          closeReport = onCleanup(@() fclose(fid));
+          failed = 0;
+          for k = 1:numel(checks)
+              cd(root);
+              check = checks{k};
+              name = regexprep(func2str(check), '^@\(\)\s*', '');
+              fprintf('Running %s\n', name);
+              try
+                  check();
+                  fprintf(fid, 'PASS %s\n', name);
+              catch err
+                  failed = failed + 1;
+                  % Leave the detailed message in the signed-in log. Only the test,
+                  % error identifier and source locations appear in public annotations.
+                  fprintf(2, '%s\n', err.message);
+                  code = err.identifier;
+                  if isempty(code), code = 'unidentified'; end
+                  fprintf(fid, 'FAIL %s | %s', name, code);
+                  for q = 1:numel(err.stack)
+                      frame = err.stack(q);
+                      fprintf(2, '  %s at line %d\n', frame.name, frame.line);
+                      [folder, file, ext] = fileparts(frame.file);
+                      if strcmp(folder, root) && strcmp(ext, '.m')
+                          fprintf(fid, ' | %s.m:%d', file, frame.line);
+                      end
+                  end
+                  fprintf(fid, '\n');
+              end
+          end
+          fprintf('Completed %d checks, %d failed.\n', numel(checks), failed);
+          assert(failed == 0, 'SpatialWave:RegressionFailure', '%d standalone regression checks failed.', failed);
+          end
+          MATLAB
+      - name: Run the 16 original checks and the rolling-score regression
+        uses: matlab-actions/run-command@6ae2bf9f18a9a17cac2dea4f3b7c57b15ab36fde # v3
+        with:
+          command: spatialDiagnostic()
+      - name: Report failing test names, error identifiers and source lines
+        if: ${{ !cancelled() }}
+        run: |
+          python3 - <<'PYTHON'
+          from pathlib import Path
+          import re
+          p = Path("spatial-checks.txt")
+          if not p.exists():
+              raise SystemExit("The MATLAB process ended before the report was created.")
+          rows = p.read_text().splitlines()
+          failed = 0
+          for row in rows:
+              text = re.sub(r"[^A-Za-z0-9_() .,|:-]", "", row)[:800]
+              if row.startswith("FAIL "):
+                  failed += 1
+                  print("::error title=SpatialWavePredict MATLAB::" + text, flush=True)
+              else:
+                  print(text)
+          if len(rows) != 17 or not all(r.startswith(("PASS ", "FAIL ")) for r in rows):
+              raise SystemExit("Expected 17 completed checks. See the MATLAB log.")
+          if failed:
+              raise SystemExit(f"{failed} standalone MATLAB checks failed.")
+          PYTHON
