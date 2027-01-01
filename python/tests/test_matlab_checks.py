@@ -336,20 +336,48 @@ def test_selected_family_is_passed_to_the_refit(monkeypatch):
 # <============================================================================>
 # <=============================== Fit diagnostic =============================>
 # <============================================================================>
+def test_spatialWaveFitDiagnostic_preserves_failed_starts_and_rng(monkeypatch):
+    """A valid trial at the iteration limit must still be reported as failed."""
+    starts = []
+
+    def exhausted(fs, U0, nFree, optim, penalty, pool=None):
+        starts.append(U0.copy())
+        return U0[-1], fs(U0[-1]), 0, []
+
+    monkeypatch.setattr(fitting, "runSpatialWaveMultiStart", exhausted)
+    caller = sw.rng(73)
+    results = sw.spatialWaveFitDiagnostic(verbose=False)
+    assert sw.get_rng() is caller
+    np.testing.assert_array_equal(caller.random(8), sw.get_rng(73).random(8))
+    # A and B compare polish settings on the very same LHS, jitter and seed.
+    np.testing.assert_array_equal(starts[0], starts[1])
+    assert starts[0].shape == (3, 4)
+    for r in results[:2]:
+        assert r.info.attemptExitflags == [0]
+        assert not r.info.success and not r.info.polish.run
+        assert np.isfinite(r.info.fallback.fval)
+        assert np.isposinf(r.sse) and np.isnan(r.P).all()
+
+
 @pytest.mark.slow
 def test_spatialWaveFitDiagnostic_converges(capsys):
     results = sw.spatialWaveFitDiagnostic(verbose=True)
     out = capsys.readouterr().out
     assert "True [r p K q]" in out
     assert len(results) == 6
+    assert out.count("n/a") == 3  # no SSE ratio when the reference SSE is zero
+    assert results[0].info.attempts == 1 and not results[0].info.polish.run
     for r in results:
-        assert r.info.success, r.name
+        assert r.info.success, (r.name, r.info.attemptExitflags, r.info.nConvergedRuns, r.info.nLocalRuns, r.info.fallback)
+        assert r.info.exitflag > 0 and r.info.nConvergedRuns > 0, r.name
         if "no noise" in r.name:
             # the series is the model curve itself: the SSE of the truth is 0
             assert r.sseTruth < 1e-12
+            assert r.info.optimizerOptions.FiniteDifferenceType == "central"
             assert r.sse < 1e-2, r.name
             if "polish on" in r.name:
                 assert r.parameterError < 1e-6, r.name
         else:
+            assert r.info.optimizerOptions.FiniteDifferenceType == "forward"
             # an optimizer that has converged does at least as well as the truth
             assert r.sse <= r.sseTruth * (1 + 1e-6), r.name

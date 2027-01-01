@@ -44,7 +44,6 @@ from .scores import (
 from .search import spatialWaveSearchSpace, spatialWaveThresholdGrid, spatialWaveUnitMap
 from .settings import spatialWaveFitRevision, spatialWaveFitSettings, spatialWaveFitSignature
 from .utils import Struct, mat2str, quantile
-from .utils import rng as _rng
 from .weekday import spatialWaveWeekdayCurve, spatialWaveWeekdayFactors
 
 
@@ -729,8 +728,14 @@ def spatialWaveFitDiagnostic(verbose=True):
     model (all start at the first time point) to a series made from known
     parameters, under several settings, and prints one line per fit. Two
     series: the model curve itself, and the same curve with a fixed +/-15%
-    disturbance. A fit is judged by its sum of squared errors against the SSE
-    of the TRUE parameters on the same series (ratio <= 1: converged).
+    disturbance. Compare the noisy fit's sum of squared errors (SSE) with
+    the SSE of the true parameters. For the exact curve the reference SSE
+    is zero, so use absolute SSE and parameter error. Check ``info.success``
+    separately in both cases.
+
+    Each case starts from its own copy of the same random stream. The
+    noiseless cases use a smaller, symmetric difference step to resolve
+    the steep log(SSE) objective near an exact fit.
 
     Returns a list of Structs: ``name``, ``P``, ``sse``, ``sseTruth``,
     ``parameterError``, ``info``.
@@ -766,9 +771,15 @@ def spatialWaveFitDiagnostic(verbose=True):
             odeOptions=spatialWaveOdeOptions(),
         )  # fmt: skip
         sseTruth, _ = spatialWaveObjective(truth, context)
-        _rng(1)
+        if sseTruth == 0:
+            # The usual forward step can straddle the minimum as SSE tends
+            # to zero. Keep this change local to the exact-curve diagnostic.
+            S.optimOptions = dict(
+                base.optimOptions, FiniteDifferenceType="central",
+                FiniteDifferenceStepSize=math.sqrt(np.finfo(float).eps),
+            )
         start = time.time()
-        P, fval, info = fitSpatialWaveModel(context, z0, LB, UB, isLog, None, nStarts, S)
+        P, fval, info = fitSpatialWaveModel(context, z0, LB, UB, isLog, None, nStarts, S, rng=1)
         seconds = time.time() - start
         parameterError = float(np.max(np.abs(P[free] - truth[free]) / truth[free])) if info.success else math.nan
         polishText = "no"
@@ -777,8 +788,9 @@ def spatialWaveFitDiagnostic(verbose=True):
         elif info.polish.run:
             polishText = "ran"
         if verbose:
-            print("%-58s %11.4g %11.4g %9.3g %8.2g %3d/%-3d %6.2f %9.2g %7s %6.1f"
-                  % (name, fval, sseTruth, fval / max(sseTruth, np.finfo(float).tiny), parameterError,
+            ratio = "%.3g" % (fval / sseTruth) if sseTruth > 0 else "n/a"
+            print("%-58s %11.4g %11.4g %9s %8.2g %3d/%-3d %6.2f %9.2g %7s %6.1f"
+                  % (name, fval, sseTruth, ratio, parameterError,
                      info.nConvergedRuns, info.nLocalRuns, info.startAgreement, info.gradientInfNorm, polishText,
                      seconds))  # fmt: skip
             print("     [r p K q] = %s   exit flag %g" % (mat2str(P[free], 5), info.exitflag))
