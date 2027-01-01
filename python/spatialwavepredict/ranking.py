@@ -114,7 +114,7 @@ def _writeMatAtomically(filename, s):
             os.remove(tmp)
 
 
-def finalizeSpatialWaveFits(stagedFiles, finalFiles, rankingFile):
+def finalizeSpatialWaveFits(stagedFiles, finalFiles, rankingFile, *, fit_run_id=None, validate=None):
     """Rerank complete fits and publish matched rank files.
 
     Port of ``finalizeSpatialWaveFits.m``. ``stagedFiles`` are the MAT files
@@ -124,7 +124,9 @@ def finalizeSpatialWaveFits(stagedFiles, finalFiles, rankingFile):
     models are ranked by the AICc of their accepted curves (ties: fewer
     active sub-epidemics, then selection order), and the bootstrap draws move
     with their own accepted model. The ranking file (manifest) is published
-    LAST; readers reject files with mixed run identifiers.
+    LAST; readers reject files with mixed run identifiers. The production
+    driver supplies the screen's run identifier and a callback to validate
+    all files before committing the ranking as a completion record.
 
     Returns the final ranking, a Struct: ``schemaVersion`` (2), ``fitRunId``,
     ``rankingScope``, ``RMSES`` (``[active sub-epidemics, C_thr, decline
@@ -182,7 +184,7 @@ def finalizeSpatialWaveFits(stagedFiles, finalFiles, rankingFile):
     PS = np.zeros((N, 7))
     relativelik_i = np.exp(-0.5 * (RMSES[:, 3] - np.min(RMSES[:, 3])))
     evidenceRatio = 1.0 / relativelik_i
-    fitRunId = "tp" + uuid.uuid4().hex
+    fitRunId = fit_run_id or "tp" + uuid.uuid4().hex
 
     for k in range(N):
         fits[k].rank = k + 1
@@ -241,6 +243,11 @@ def finalizeSpatialWaveFits(stagedFiles, finalFiles, rankingFile):
             s.pop(name, None)
         _writeMatAtomically(finalFiles[k], s)
 
+    if fit_run_id:
+        finalRanking.fitRevision = s.fitRevision
+        finalRanking.calibrationFingerprint = s.calibrationFingerprint
+    if validate is not None:
+        validate(finalRanking)
     _writeMatAtomically(rankingFile, finalRanking)
     return finalRanking
 
@@ -283,6 +290,8 @@ def loadSpatialWaveFinalRanking(searchFilename):
             ranking.schemaVersion = int(_num(raw["schemaVersion"]))
             ranking.fitRunId = _text(raw["fitRunId"])
             ranking.rankingScope = _text(raw["rankingScope"])
+            ranking.fitRevision = _text(raw.get("fitRevision", ""))
+            ranking.calibrationFingerprint = raw.get("calibrationFingerprint")
             ranking.RMSES = np.asarray(raw["RMSES"], dtype=float).reshape(-1, 4)
             ranking.PS = np.asarray(raw["PS"], dtype=float).reshape(-1, 7)
             ranking.relativelik_i = _vec(raw["relativelik_i"])

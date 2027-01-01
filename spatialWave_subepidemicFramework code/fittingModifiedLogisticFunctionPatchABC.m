@@ -3,7 +3,7 @@
 % <============================================================================>
 
 function [RMSES,PS,npatches,onset_thr,typedecline1,P]=fittingModifiedLogisticFunctionPatchABC( ...
-    datafilename1,data1,DT,epidemic_period,M,flagX,typedecline2,numstartpoints,showPlot)
+    datafilename1,data1,DT,epidemic_period,M,flagX,typedecline2,numstartpoints,showPlot,fitRunId,calibrationFingerprint)
 %FITTINGMODIFIEDLOGISTICFUNCTIONPATCHABC Search over the candidate spatial wave models.
 %   Fits every candidate (number of sub-epidemics, onset threshold, decline
 %   family) and ranks the fits by AICc or the penalized Pearson score (method 2).
@@ -13,8 +13,9 @@ function [RMSES,PS,npatches,onset_thr,typedecline1,P]=fittingModifiedLogisticFun
 %   PS     the fitted parameters of each row, [r p a K q alpha d]
 %   Set optional showPlot=false for a headless search. The saved ABC file
 %   keeps the original grid ranking and its parameters as coarseRMSES and
-%   coarsePS. When enabled, adaptive refinement after the full screen
-%   replaces at most one row per minimum, retaining the configured cap.
+%   coarsePS. SW-22 repeats selected fits, refines thresholds and verifies
+%   the winner. Each replacement must lower the ranking score. The optional
+%   fitRunId and calibrationFingerprint tie the screen to its ranked fits.
 %
 %   Revision SW-2. Every candidate is fitted by fitSpatialWaveModel.m: only
 %   the free parameters are optimized, each mapped to [0,1] (r, K and alpha on
@@ -40,6 +41,9 @@ global I0 npatches onset_thr typedecline1
 
 flag1=flagX;
 if nargin<9, showPlot=true; end
+if nargin<10, fitRunId=[]; end
+if nargin<11, calibrationFingerprint=[]; end
+fitRevision=spatialWaveFitRevision();
 if showPlot, close all; end
 
 global invasions
@@ -135,7 +139,7 @@ nStarts=max(0,floor(numstartpoints));
 % <==============================================================================>
 % <================= Onset thresholds and numbers of sub-epidemics ==============>
 % <==============================================================================>
-[onset_thrs2,thresholdUpper]=spatialWaveThresholdGrid(data,smoothfactor1,I0,fitSettings.thresholdLowPoints);
+[onset_thrs2,thresholdUpper,lowThresholds]=spatialWaveThresholdGrid(data,smoothfactor1,I0,fitSettings.thresholdLowPoints);
 
 if onset_fixed==1
     npatchess = 1:1:npatches_fixed;
@@ -274,6 +278,14 @@ for npatches2 = npatchess
             fvalAdjust = spatialWaveAICcAdjustment(method1,ydata,firstFitted,P(end-1),P(end),true);
             AICc = getAICc(method1,dist1,activatedNpatches,flag1(1),1,fval,length(ydata),onset_fixed,fvalAdjust,UB>LB);
 
+            % A converged exact least-squares fit can have zero residual
+            % variance and an undefined finite-sample score. It remains a
+            % useful continuation start but cannot enter either ranking.
+            if ~isfinite(AICc)
+                fitDiagnostics(end,4)=0;
+                rejectedCandidates=rejectedCandidates+1;
+                continue
+            end
             RMSES(end+1,:) = [activatedNpatches onset_thr typedecline1 AICc]; %#ok<AGROW>
             PS(end+1,:)    = P; %#ok<AGROW>
         end % onset_thr
@@ -282,7 +294,7 @@ end % npatches2
 
 if rejectedCandidates>0
     warning('SpatialWave:CandidatesRejected', ...
-        ['%d of %d candidate model(s) had no converged, valid fit and were left out. ', ...
+        ['%d of %d candidate model(s) had no converged, valid fit with a finite score and were left out. ', ...
          'fitDiagnostics in the ABC file lists them.'],rejectedCandidates,size(fitDiagnostics,1));
 end
 if isempty(RMSES) && ~isempty(candidatesTooLarge) && isempty(fitDiagnostics)
@@ -292,7 +304,7 @@ if isempty(RMSES) && ~isempty(candidatesTooLarge) && isempty(fitDiagnostics)
         length(ydata),min(candidatesTooLarge(:,2)));
 end
 if isempty(RMSES)
-    error('SpatialWave:NoValidCandidates','No candidate model has a converged, valid fit.');
+    error('SpatialWave:NoValidCandidates','No candidate model has a converged, valid fit with a finite score.');
 end
 
 % <=============================================================================================>
@@ -310,9 +322,20 @@ refineContext.z0=z0;
 refineContext.LB=LB;
 refineContext.UB=UB;
 refineContext.isLog=isLog;
-[RMSES,PS,refinementProfile,refinementProfileColumns,refinementSummary,refinementSummaryColumns]= ...
-    spatialWaveRefineThresholds(RMSES,PS,fitDiagnostics,candidateFitInfo,refineContext,fitSettings);
+refineContext.lowThresholds=lowThresholds;
+refineContext.waveMap=unitMap;
+if exist('singleMap','var'), refineContext.singleMap=singleMap; end
+[RMSES,PS,refinementProfile,refinementProfileColumns,refinementSummary,refinementSummaryColumns, ...
+    multiStartDiagnostics,multiStartDiagnosticsColumns]= ...
+    spatialWaveAdaptiveSearch(RMSES,PS,fitDiagnostics,candidateFitInfo,refineContext,fitSettings);
 clear refineContext
+if ~isempty(multiStartDiagnostics)
+    verification='unstable';
+    if multiStartDiagnostics(end,17), verification='stable'; end
+    fprintf('Adaptive multistart checked %d candidates, with %d improvements. Independent check %s.\n', ...
+        size(multiStartDiagnostics,1)-1,sum(multiStartDiagnostics(:,16)),verification);
+    clear verification
+end
 if ~isempty(refinementSummary)
     fprintf('Adaptive threshold search: %d minima, %d probes, %d replacements.\n', ...
         size(refinementSummary,1),size(refinementProfile,1)-size(refinementSummary,1), ...

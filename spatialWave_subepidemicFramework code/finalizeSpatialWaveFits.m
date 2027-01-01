@@ -1,4 +1,4 @@
-function finalRanking = finalizeSpatialWaveFits(stagedFiles,finalFiles,rankingFile)
+function finalRanking = finalizeSpatialWaveFits(stagedFiles,finalFiles,rankingFile,files)
 %FINALIZESPATIALWAVEFITS Rerank complete fits and publish matched rank files.
 % STAGEDFILES are selected-model MAT files saved in search-selection order.
 % FINALFILES are the legacy output names for final ranks 1:N. No refit is
@@ -48,7 +48,14 @@ fits=fits(order);
 PS=zeros(N,7);
 relativelik_i=exp(-0.5*(RMSES(:,4)-min(RMSES(:,4))));
 evidenceRatio=1./relativelik_i;
-[~,fitRunId]=fileparts(tempname);
+if nargin>=4
+    marker=load(stagedFiles{1},'fitRunId','calibrationFingerprint','fitRevision');
+    fitRunId=marker.fitRunId;
+else
+    % Standalone reranking can still publish a ranking for inspection.
+    % Only the driver produces a record valid for automatic rolling reuse.
+    [~,fitRunId]=fileparts(tempname);
+end
 for rank1=1:N
     fits{rank1}.rank=rank1;
     fits{rank1}.relativeLikelihood=relativelik_i(rank1);
@@ -63,6 +70,9 @@ finalRanking=struct('ranking_criterion',labels.score,'ranking_score',RMSES(:,4),
 
 for rank1=1:N
     s=load(stagedFiles{order(rank1)});
+    if nargin>=4 && ~isequal(s.fitRunId,fitRunId)
+        error('SpatialWave:IncompleteFit','The staged ranks belong to different runs.');
+    end
     f=fits{rank1};
     % Retain the search-stage ranking/parameters separately for provenance.
     s.RMSES_search=s.RMSESx;
@@ -91,10 +101,18 @@ for rank1=1:N
     if ~isempty(drop), s=rmfield(s,drop); end
     writeMatAtomically(finalFiles{rank1},s);
 end
+if nargin>=4
+    finalRanking.calibrationFingerprint=marker.calibrationFingerprint;
+    finalRanking.fitRevision=marker.fitRevision;
+    spatialWaveFitRecord('validate',files,finalRanking,marker.calibrationFingerprint);
+end
 writeMatAtomically(rankingFile,finalRanking);
 end
 
 function writeMatAtomically(filename,s)
+if exist(filename,'dir')==7
+    error('SpatialWave:FinalFitSaveFailed','Expected a file, found a directory at %s.',filename);
+end
 folder=fileparts(filename);
 if isempty(folder), folder=pwd; end
 tmp=[tempname(folder) '.mat'];

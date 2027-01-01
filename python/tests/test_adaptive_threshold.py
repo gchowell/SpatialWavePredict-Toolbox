@@ -10,7 +10,7 @@ from spatialwavepredict.io import load_mat, readtable
 from spatialwavepredict.refinement import _minima, _midpoint, _Point, _refine_bracket
 
 DATA = np.r_[1, 2, 2, 2, 3, np.full(11, 4)]
-FIXED = dict(rLB=2, rUB=2, pLB=0, pUB=0)
+FIXED = dict(adaptiveMultiStart=False, rLB=2, rUB=2, pLB=0, pUB=0)
 
 
 def screen(folder, y=DATA, cap=2, fixed=0, flag=0, method=1, overrides=None, rng=None, save=False):
@@ -182,8 +182,8 @@ def test_mutated_settings_are_validated():
 
 
 def test_cache_controls():
-    saved = dict(fitRevision=sw.spatialWaveFitRevision(), fitSettings=sw.spatialWaveFitSettings({}))
-    assert sw.spatialWaveFitSignature(saved, dict(plotThresholdSensitivity=True, refineMaxRounds=1))[0]
+    saved = dict(fitRevision=sw.spatialWaveFitRevision(), fitSettings=sw.spatialWaveFitSettings(dict(adaptiveThreshold=False)))
+    assert sw.spatialWaveFitSignature(saved, dict(adaptiveThreshold=False, plotThresholdSensitivity=True, refineMaxRounds=1))[0]
     assert not sw.spatialWaveFitSignature(saved, dict(adaptiveThreshold=True))[0]
     assert not sw.spatialWaveFitSignature(saved, dict(checkPatchLimit=False))[0]
     saved["fitSettings"].adaptiveThreshold = True

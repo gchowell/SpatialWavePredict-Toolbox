@@ -4,7 +4,7 @@ SpatialWavePredict is a MATLAB toolbox for fitting epidemic curves and generatin
 
 The toolbox ranks fitted models by the corrected Akaike information criterion (AICc) for likelihood fits and by a penalized Pearson statistic for method 2. It generates individual and ensemble forecasts, and scores them against a flat baseline. It also reports practical parameter identifiability and estimates the effective reproduction number from the fitted incidence curve.
 
-**Version 2.3.1+sw20** (fit revision `SW-20`, unreleased). Refit saved models before forecasting. Changes by release are in the [changelog](CHANGELOG.md).
+**Version 2.3.1+sw22** (fit revision `SW-22`, unreleased). This update includes the SW-21 rolling safeguards and SW-22 adaptive search for MATLAB and Python. Refit older models before forecasting. See the [changelog](CHANGELOG.md).
 
 [Quick start](#quick-start) · [One-subepidemic validation](#one-subepidemic-validation) · [Use your own data](#use-your-own-data) · [Model and settings](#model-and-settings) · [Adaptive thresholds](docs/adaptive-threshold.md) · [Evaluate forecasts](#evaluate-forecasts-across-dates) · [Parameter identifiability](#parameter-identifiability) · [Reproduction number](#effective-reproduction-number) · [Output files](#output-files) · [Python version](#python-version) · [Citation](#citation)
 
@@ -46,10 +46,19 @@ spatialWaveSelfCheck();
 spatialWaveEnsembleCheck();   % ensemble weights, weighted quantiles and scores
 ```
 
-`runtests('tests')` runs the four suite files in `tests/` (15 tests), which include the two checks above. Thirteen further checks are plain functions in the code directory. `runtests` does not collect them, so run each by name. A check that returns without an error has passed.
+`runtests('tests')` runs the MATLAB unit tests in `tests/`. Run the following additional functions by name from the code directory in a fresh session. The [regression workflow](.github/workflows/spatialwavepredict-regression.yml) runs checks for both revisions on pushes, pull requests and manual dispatch. The three jobs use Python 3.12, GNU Octave and MATLAB R2024a. Octave runs the fixed-parameter search and the rolling file checks. MATLAB also exercises the full rolling scores and native MultiStart.
 
 ```matlab
-testStructuralDiagnostics   % decline support, matched families, saved fit reports and CSV
+% SW-21 and SW-22
+testSpatialWaveRollingSafeguards     % corrected inputs, incomplete files, skipped refits and scoring
+testSpatialWaveMultiStart            % threshold selection, partial activation and stability checks
+testSpatialWaveMultiStart(true)      % free parameters with native MultiStart
+
+% Existing checks
+testSpatialWaveReproducibility       % starts and independent random streams
+testRollingLeadScores
+testSW18
+testStructuralDiagnostics            % decline support, matched families, saved fit reports and CSV
 testSpatialWaveActivationAccuracy   % growth laws and 13 fixed U.S. fits on different grids
 testSpatialWaveAdaptiveThreshold     % local refinement, partial activation and saved results
 testSpatialWavePatchDiagnostic       % extra component at or before the calibration cutoff
@@ -80,7 +89,7 @@ plotFit_SW_subepidemicFramework(area, origin);
 [~, ~, ~, scores] = plotForecast_SW_subepidemicFramework(area, origin, horizon, weightType);
 ```
 
-**What this run fits.** The shipped [options.m][options] uses a seven-day moving average, least squares with normal errors, 20 search start points and 300 bootstrap realizations per selected model. Its calibration window is capped at 90 observations. The example snapshot contains 75 daily observations, starting February 27, so all 75 enter calibration. The search allows up to **six** sub-epidemics, considers **both** exponential and power-law size decline, and selects up to four models for refitting. Run the fit first: the plotting workflow needs the final ranking and its matching rank files.
+**What this run fits.** The shipped [options.m][options] uses a seven-day moving average, least squares with normal errors, 20 initial random starts, 60 fresh starts per additional search and 300 bootstrap realizations per selected model. Its calibration window is capped at 90 observations. The example snapshot contains 75 daily observations, starting February 27, so all 75 enter calibration. The search allows up to **six** sub-epidemics, considers **both** exponential and power-law size decline, and selects up to four models for refitting. Run the fit first: the plotting workflow needs the final ranking and its matching rank files.
 
 ![Top-ranked model showing bootstrap parameter distributions, fitted case counts, the overlapping sub-epidemics and residuals over time.](docs/images/model_fit.png)
 
@@ -172,7 +181,22 @@ For `method1 = 2`, use `penalized_pearson_chi2-topRanked-*.csv`. The score is `t
 
 ### Adaptive onset thresholds
 
-The original grid remains the default. To refine local minima for asynchronously triggered waves, set `U.adaptiveThreshold = true` in `options_fit_settings_sw.m` before fitting. Set `U.plotThresholdSensitivity = true` to export the figure. Only a better score replaces a grid fit, and the search keeps a copy of the original ranking. Models with fewer active components than the configured limit remain eligible.
+The SW-22 defaults apply to both languages. In MATLAB, edit the existing assignments in [options_fit_settings_sw.m][overrides]. In Python, pass a `fit_settings` dictionary to the runner.
+
+| Setting | Default | What it controls |
+| --- | ---: | --- |
+| `numstartpoints` in the example options | 20 | Random starts for the first grid search. A fit without a previous solution gets three times this budget. |
+| `adaptiveMultiStart` | true | Repeat selected candidates with fresh starts, then independently verify the winner. |
+| `enhancedStarts` | 60 | New Latin hypercube points per extra fit, plus the standard initial guess. Duplicate starts are removed. |
+| `adaptiveThreshold` | true | Refine the local minima of asynchronous waves after the additional searches. |
+| `refineMaxMinima` | 3 | Maximum number of minima refined per component limit and decline family. |
+| `refineMaxRounds` | 10 | Maximum rounds of midpoint probes per minimum. |
+
+The additional searches cover threshold zero, the first retained positive threshold, the added low thresholds, each local minimum and candidates within six AICc units of the best grid fit. Method 2 uses penalized Pearson scores and omits the six-unit rule. Each trial keeps the configured component limit and decline family. A fit with two active components under a limit of six is eligible. Only a better valid score replaces an existing fit.
+
+**Checking the winner.** The last row of `multiStartDiagnostics` in the ABC file records a fresh search at the final threshold. A zero in the `stable` column triggers `SpatialWave:UnstableOptimization`. Review the two scores, onset times, counts and limit diagnostics before interpreting the inferred wave. The best valid fit is kept. Agreement at a single threshold does not establish that the overall optimum is unique or will forecast well.
+
+To run the original grid, set both `adaptiveMultiStart` and `adaptiveThreshold` to false. Keep the calibration period and seed fixed for comparisons and use separate output folders. Set `plotThresholdSensitivity` to true to export the refinement figure.
 
 The default `U.checkPatchLimit = true` checks whether another component would have started before the calibration cutoff. A warning suggests comparing a larger component limit. See the [guide and reproducible U.S. example](docs/adaptive-threshold.md) for both languages, including how to interpret the activation times and the conditional bootstrap.
 
@@ -203,7 +227,11 @@ The summary function still accepts legacy eight-column matrices and returns 13 c
 
 Inspect `R.byDate` for differences across origins and `R.status` and `R.notes` for skipped dates or warnings. Overlapping horizons share target observations, so the three example dates illustrate the workflow and give limited evidence about comparative skill.
 
-**Data vintages and saved fits.** The rolling driver uses an existing, correctly sized snapshot for each origin. If one is missing, it writes the prefix of the later verification file to `input/`. Such a reconstruction can include revisions made after the origin. Use archived snapshots to evaluate forecasts with counts available at the time. The bundled 2020 U.S. snapshots, including the three origins above, were built this way from the May 31, 2021 file, so they carry later revisions. [Input data][input-readme] The driver checks fit settings and the fitting revision when reusing a result. After correcting data, update the affected origin files and pass `'refit', true` to rebuild those fits. [Rolling forecast driver][rolling]
+**Data vintages and saved fits.** The rolling driver uses an existing, correctly sized snapshot for each origin. If one is missing, it writes the prefix of the later verification file to `input/`. Such a reconstruction can include revisions made after the origin. Use archived snapshots to evaluate forecasts with counts available at the time. The bundled 2020 U.S. snapshots, including the three origins above, were built this way from the May 31, 2021 file, so they carry later revisions. [Input data][input-readme] When correcting history, update the affected origin files. An archived origin remains authoritative even when the latest file contains different historical counts.
+
+**SW-21 fit reuse.** For each origin, the [rolling driver][rolling] compares the actual calibration inputs, including the preceding cumulative count when differencing, and the settings that affect the fit. It checks the ABC screen, every rank and the `FinalFit` record against the same run. A missing, damaged or mixed set triggers a new fit. A change only to later verification outcomes reuses the fit and updates the scores.
+
+The runner invalidates the previous completion record before a new attempt and writes `FinalFit` last. A skipped refit records a reason in the rolling results and contributes zero score rows. Inspect `R.status` and `R.notes` when comparing the number of scored dates. Keep all files from the same run together. To force a new fit, use `'refit', true` in MATLAB or `refit=True` in Python.
 
 **Intervals adjusted for earlier forecast errors.** The shipped override enables `modelErrorIntervals` for rolling evaluation. Alongside the original scores, `R.adjustedScores` and `R.adjustedSummary` show the effect of widening model intervals using past forecast errors whose target dates have already passed by the new origin. The adjustment preserves the median. With fewer than ten eligible errors at the default settings, it reports a scale factor of one. Compare coverage and WIS together because an interval can gain coverage simply by becoming wider. [Interval adjustment][model-error]
 
@@ -301,7 +329,7 @@ Rows 76–78 are the first three forecast days in this example. To check another
 | To find… | Open in `output/` |
 | --- | --- |
 | Final ranking and matching fit files for plotting | `FinalFit-original-*.mat` and `modifiedLogisticPatch-original-*-rank-*.mat`. The `ABC-original-*.mat` file contains the earlier candidate search. |
-| Threshold search and sensitivity | The ABC file stores `coarseRMSES`, `coarsePS`, `RMSES` and `PS`. A nonempty adaptive search writes `*-refinementProfile.csv`, `*-refinementSummary.csv` and optionally `*-thresholdSensitivity.png`. |
+| Threshold search and sensitivity | The ABC file stores `coarseRMSES`, `coarsePS`, `multiStartDiagnostics`, `multiStartDiagnosticsColumns`, `RMSES` and `PS`. A nonempty adaptive search writes `*-refinementProfile.csv`, `*-refinementSummary.csv` and optionally `*-thresholdSensitivity.png`. |
 | First new activation in each forecast draw | `firstActivation-ranked(k)-*.csv` for each rank. The calibration check is in the ranked MAT file under `fitResult.patchDiagnostic`. |
 | Ranking score, parameters and calibration performance | `AICc-topRanked-*.csv` or `penalized_pearson_chi2-topRanked-*.csv`, `parameters-topRanked-*.csv`, `performance-calibration-*.csv` |
 | Monte Carlo standard errors and interval widths of the parameters | `MCSES-topRanked-*.csv` (standard deviation of the bootstrap estimates divided by the square root of their number) and `SCIs-topRanked-*.csv` (log10 of the ratio of the upper to the lower 95% bound). `plotFit_SW_subepidemicFramework` writes both with `parameters-topRanked-*.csv`, one row per ranked model. |
@@ -312,6 +340,8 @@ Rows 76–78 are the first three forecast days in this example. To check another
 | Parameter uncertainty and effective reproduction number | `identifiability-*.csv`, `Rt-ranked(k)-*.csv` and `Rt-summary-*.csv` |
 
 ### Changes for existing users
+
+**Version 2.3.1+sw22 (SW-21 and SW-22).** Refit once to create a complete record of the calibration inputs and all ranked files. Expect more fitting time with both adaptive settings on. Archived figures, rankings and one-component comparisons below refer to their stated revisions. The current adaptive search may select a different threshold or number of active components.
 
 **Version 2.3.1+sw20 (SW-20).** Refit saved models and reissue forecasts. Empirical negative binomial noise now uses rank-specific Pearson dispersion. Point scores use the issued predictive median. The one-component comparison uses SubEpiPredict m11.
 
@@ -355,7 +385,7 @@ make_readme_figures(52, '05-11-2020', 30, 1, fullfile('output','figures'));
 
 ## One-subepidemic validation
 
-**SubEpiPredict `m11` and SpatialWavePredict `SW-20` agreed exactly on all nine shared estimation and noise combinations.** Each comparison used the same 56 daily Singapore SARS observations through April 21, 2003, with 23 predictive quantiles for each of the next 14 days. The two toolboxes used matched settings and random streams within each run.
+**In the archived comparison, SubEpiPredict `m11` and SpatialWavePredict `SW-20` agreed exactly on all nine shared estimation and noise combinations.** Each comparison used the same 56 daily Singapore SARS observations through April 21, 2003, with 23 predictive quantiles for each of the next 14 days. The two toolboxes used matched settings and random streams within each run.
 
 | Environment | Model | Refits per combination | Paired refits | Largest absolute score difference |
 |---|---|---:|---:|---:|
@@ -418,7 +448,7 @@ sw.Run_SW_subepidemicFramework(52, '05-11-2020')
 scores = sw.plotForecast_SW_subepidemicFramework(52, '05-11-2020', 30, 1)[3]
 ```
 
-Install it from the repository root with `pip install -e python`. For the quick start, the port reproduces the two data checks above (23,802.14 and 2,956.69) and finds the four models of the [ranked-fits figure](docs/images/rankings.png) with the same onset thresholds and AICc. Its search also finds a lower-AICc fit of one candidate (six sub-epidemics, power-law decline, onset threshold 73.04; AICc 1202.16), which it ranks first. Bootstrap intervals and forecast scores differ from MATLAB's as two random seeds do. The [Python README](python/README.md) lists the differences and how the port was tested.
+Install from the repository root with `python -m pip install -e 'python[test]'`. Run the two new regression suites with `python -m pytest -q python/tests/test_rolling_safeguards.py python/tests/test_adaptive_multistart.py`. Run the complete suite with `python -m pytest -q python/tests`. The [Python README](python/README.md) includes a quick start and archived results for comparison.
 
 ## Citation
 

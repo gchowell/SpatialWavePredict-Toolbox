@@ -1,5 +1,5 @@
 # Output
 
-The toolbox writes fitted models, forecasts, scores and diagnostics to this folder. Run the drivers from the code folder so that `output/` resolves here.
+Run the drivers from the MATLAB code folder so that `output/` resolves here. This folder ships without example fits.
 
-The folder ships empty. Run `Run_SW_subepidemicFramework` before the plotting and forecast functions: they need the final ranking and rank files from that run. Results from earlier versions were removed in November 2026 and remain available in the repository's Git history.
+Run `Run_SW_subepidemicFramework` before plotting or forecasting. Keep the ABC screen, every ranked MAT file and the matching FinalFit record together. Rolling evaluation uses the completion record to check the input window and all saved models. Archive the full set when comparing different search settings. Refit older results with SW-22.

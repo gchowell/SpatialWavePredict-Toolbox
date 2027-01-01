@@ -11,8 +11,9 @@ import numpy as np
 from .aicc import criterion_labels, get_nparams, spatialWaveErrorStructure
 from .errors import SpatialWaveError, spatialWaveWarning
 from .figures import FONT_SIZE
+from .fit_guard import calibration_fingerprint, check_bundle
 from .fitting import fittingModifiedLogisticFunctionPatchABC, fittingModifiedLogisticFunctionPatchMultiple
-from .io import snapshot_rows, OutputNames, load_area_series, save_mat, to_json
+from .io import snapshot_rows, OutputNames, save_mat, to_json
 from .optionsets import options as default_options
 from .optionsets import resolve_options
 from .ranking import finalizeSpatialWaveFits, spatialWaveSameCurveModels
@@ -68,7 +69,7 @@ def Run_SW_subepidemicFramework(
 
     Files written to ``output_dir`` (names as in MATLAB):
     ``ABC-original-...mat`` (the search), ``FinalFit-original-...mat`` (the
-    final ranking) and ``modifiedLogisticPatch-original-...-rank-<k>.mat``
+    final ranking and completion record) and ``modifiedLogisticPatch-original-...-rank-<k>.mat``
     for each ranked model.
 
     Returns a list with one Struct per fitted area: ``outbreakx``,
@@ -158,6 +159,13 @@ def Run_SW_subepidemicFramework(
 # <==============================================================================>
     # <============ Load data and proceed to parameter estimation ===================>
     # <==============================================================================>
+    names = OutputNames(opts, outbreakx, caddate1, output_dir)
+    # FinalFit is the completion record. A skipped or interrupted refit must
+    # never make an earlier publication look like the newly requested fit.
+    try:
+        os.unlink(names.finalfit_mat())
+    except FileNotFoundError:
+        pass
     data = load_matrix(resolve_input_file(datafilename1, input_dir))  # rows=time, cols=regions/areas
     if data.size == 0:
         raise SpatialWaveError("SpatialWave:EmptyData", "The dataset is empty")
@@ -185,10 +193,14 @@ def Run_SW_subepidemicFramework(
     # of candidates; spatialWaveRollingForecast compares it.
     topmodelsRequested = topmodelsx
 
-    names = OutputNames(opts, outbreak1, caddate1, output_dir)
     datafilename2 = names.cadfilename2 + ".txt"
 
-    data1, _ = load_area_series(datafilename1, outbreak1, cumulative1, input_dir)
+    # Take both the fingerprint and the fitted incidence from the same read.
+    data1 = data[:, outbreak1 - 1].copy()
+    fingerprint = calibration_fingerprint(names, opts, data1)
+    if cumulative1:
+        data1 = np.diff(data1, prepend=0.0)
+    fitRunId = "tp" + uuid.uuid4().hex
 
     # <==================================================================================>
     # <============ select length of the calibration period =============================>
@@ -244,7 +256,7 @@ def Run_SW_subepidemicFramework(
         datafilename2, data1, DT, t_window, M, flag1, typedecline2, numstartpoints,
         method1=method1, dist1=dist1, npatches_fixed=npatches_fixed, onset_fixed=onset_fixed,
         smoothfactor1=smoothfactor1, calibrationperiod1=calibrationperiod1, fit_settings=fitSettings,
-        output_dir=output_dir, plot=plot, verbose=verbose,
+        output_dir=output_dir, plot=plot, verbose=verbose, fit_run_id=fitRunId, calibration_fingerprint=fingerprint,
     )  # fmt: skip
 
     # Deduplicate the search table once, with parameter/score alignment.
@@ -302,6 +314,7 @@ def Run_SW_subepidemicFramework(
                     cumulative1=cumulative1, datevecfirst1=opts.datevecfirst1, datevecend1=opts.datevecend1,
                     datafilename1=datafilename1, datafilename2=datafilename2, fitSettings=fitSettingsSaved,
                     fitSettingsJSON=to_json(fitSettingsSaved), fitRevision=fitRevision,
+                    calibrationFingerprint=fingerprint,
                     rngInfo=dict(seed=rngInfo.seed), madeBy="SpatialWavePredict Python port",
                 ),
             )  # fmt: skip
@@ -316,7 +329,10 @@ def Run_SW_subepidemicFramework(
             if verbose:
                 print("selected-model-%d-complete!" % rank1)
 
-        finalRanking = finalizeSpatialWaveFits(stagedFiles, finalFiles, names.finalfit_mat())
+        finalRanking = finalizeSpatialWaveFits(
+            stagedFiles, finalFiles, names.finalfit_mat(), fit_run_id=fitRunId,
+            validate=lambda ranking: check_bundle(ranking, names, opts, fitSettings, input_dir),
+        )
     finally:
         shutil.rmtree(stageDir, ignore_errors=True)
 

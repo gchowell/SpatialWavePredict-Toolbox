@@ -4,6 +4,14 @@ One version number covers the MATLAB toolbox and the Python port. It is recorded
 
 The **fit revision** (`spatialWaveFitRevision.m`, `spatialWaveFitRevision()` in the Python port) changes whenever a revision changes what a fit computes. Every change of fit revision gets a new version, so a version identifies the numbers it produces. The README section [Changes for existing users](README.md#changes-for-existing-users) describes each revision in full.
 
+## 2.3.1+sw22 — unreleased (fit revision SW-22)
+
+This package combines SW-21 and SW-22 in MATLAB and Python. Refit saved models before forecasting.
+
+- **SW-21.** A completed fit now links the calibration snapshot, candidate screen, final ranking and all ranked files to one run. Rolling evaluation refits after calibration corrections or incomplete output, including changes to the cumulative count immediately before the calibration window. Revised outcomes alone only require rescoring. A skipped refit reports the reason and contributes zero scores.
+- **SW-22.** By default the search revisits low thresholds, local minima and competitive candidates with 60 fresh Latin hypercube starts plus the standard initial guess. It refines asynchronous thresholds and checks the winner independently. The original grid, the additional trials and the final ranking are retained. Partial activation remains eligible. Set both `adaptiveMultiStart` and `adaptiveThreshold` to false for the original grid.
+- The regression workflow exercises both revisions in Python, Octave and MATLAB R2024a. The MATLAB job runs native MultiStart and the full rolling scoring path.
+
 ## 2.3.1+sw20 — unreleased (fit revision SW-20)
 
 - Rolling evaluation now retains observed targets after an earlier missing outcome. The score table appends direct WIS and coverage, and the summary appends counts for WIS, paired relative WIS and coverage at each lead. This also applies to intervals adjusted for past model errors. The fit revision is unchanged by this correction.

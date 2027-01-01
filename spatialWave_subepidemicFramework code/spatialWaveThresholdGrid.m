@@ -1,4 +1,4 @@
-function [onset_thrs,upperLimit] = spatialWaveThresholdGrid(data,smoothfactor1,I0,nLow)
+function [onset_thrs,upperLimit,lowThresholds] = spatialWaveThresholdGrid(data,smoothfactor1,I0,nLow)
 %SPATIALWAVETHRESHOLDGRID Onset thresholds C_thr the search tries.
 %   onset_thrs = spatialWaveThresholdGrid(data,smoothfactor1,I0,nLow)
 %
@@ -26,6 +26,7 @@ function [onset_thrs,upperLimit] = spatialWaveThresholdGrid(data,smoothfactor1,I
 %
 %   The result is a row, increasing, starting with 0. The second output
 %   is the smoothed total used for the right edge of the adaptive search.
+%   The third lists only the added low thresholds retained on the grid.
 %
 %   See also fittingModifiedLogisticFunctionPatchABC, spatialWaveFitSettings
 
@@ -43,6 +44,7 @@ C = cumsum(smoothed);
 upperLimit = C(end);
 grid = linspace(C(1),C(end),n);
 grid = [0 grid(1:end-1)];
+regular = grid;
 
 if nLow>0 && numel(grid)>=3
     lower = max(grid(2),1);
@@ -56,4 +58,5 @@ end
 grid(grid>0 & grid<=min(I0,1)) = [];
 onset_thrs = unique(grid(isfinite(grid) & grid>=0));
 onset_thrs = onset_thrs(:)';
+if nargout>2, lowThresholds=setdiff(onset_thrs,regular); end
 end

@@ -1,20 +1,22 @@
 # Adaptive onset thresholds in SpatialWavePredict
 
-Version 2.3.1 • Fit revision SW-17 • [MATLAB](../README.md) • [Python](../python/README.md)
+Version 2.3.1+sw22 • Fit revision SW-22 • [MATLAB](../README.md) • [Python](../python/README.md)
 
-SpatialWavePredict starts the next component when its predecessor reaches a cumulative count called the onset threshold. The original grid can leave large gaps between plausible thresholds. Optional refinement checks the fit between grid points and records how the onset times change.
+SpatialWavePredict starts the next component when its predecessor reaches a cumulative count called the onset threshold. The original grid can leave large gaps between plausible thresholds. Refinement checks the fit between grid points and records how the onset times change.
 
 **Keep two questions separate.** Does a different threshold fit the observations better? Does the configured component limit prevent the fitted wave from continuing during calibration? A better fit can still have a delayed activation. Both checks use only calibration data.
 
-## Turn on refinement
+## Configure the search
 
-Use a fresh output directory or archive your earlier results. The filenames do not distinguish adaptive and grid fits. A grid-only rerun at the same path removes the corresponding refinement CSVs and figure. Rolling forecasts check the fit revision and fitting settings before reusing a fit. Regenerate your fits under SW-17 for a paired comparison.
+Use a fresh output directory or archive your earlier results. The filenames do not distinguish adaptive and grid fits. A grid-only rerun at the same path removes the corresponding refinement CSVs and figure. Rolling forecasts check the fit revision and fitting settings before reusing a fit. Regenerate your fits under SW-22 for a paired comparison.
 
 ### MATLAB
 
 In [options_fit_settings_sw.m](../spatialWave_subepidemicFramework%20code/options_fit_settings_sw.m), change the existing assignments and save the file.
 
 ```matlab
+U.adaptiveMultiStart = true;
+U.enhancedStarts = 60;
 U.adaptiveThreshold = true;
 U.plotThresholdSensitivity = true;
 U.checkPatchLimit = true;
@@ -46,6 +48,14 @@ print(run.finalRanking.fits[0].patchDiagnostic)
 ```
 
 The figure export has its own switch and works with Python's `plot=False`. Changing the export switch alone does not invalidate cached estimates. Use the saved profile to draw a figure without repeating a fit.
+
+## Reading the independent check
+
+Read `multiStartDiagnostics` and `multiStartDiagnosticsColumns` from the ABC file. Stage 1 revisits eligible grid candidates. Stage 2 verifies the winner after any threshold refinement. Each row records the configured cap, decline family, threshold, original and new scores, last onsets, active and contributing counts, limit status and decision flags. The `After` columns describe the fresh trial even when the earlier fit is retained. `valid` indicates a usable trial and `improved` indicates a replacement. Only stage 2 reports `stable`.
+
+A stable check requires a valid repeat within 0.1 score units and half an observation interval of the last onset, the same active and contributing counts and agreement on any enabled component-limit checks. Failed limit diagnostics cannot establish stability. An unstable check raises `SpatialWave:UnstableOptimization`. Inspect the competing fits and repeat the search with additional starts before drawing conclusions about component timing.
+
+To compare against the original grid, turn off **both** adaptive switches. For the same fit, `coarseRMSES` and `coarsePS` contain the original grid, the refinement CSVs describe the intermediate threshold trials and `RMSES` and `PS` contain the final search after verification. A better in-sample score alone cannot establish better forecast accuracy.
 
 ## Worked example
 
@@ -85,17 +95,19 @@ fig.show()
 ## How the search works
 
 1. Complete the existing grid, including the extra low thresholds. Keep the original ranking, parameters and optimization diagnostics. Skip refinement for a one-component model or simultaneous onset.
-2. Find local minima separately for each configured component limit and decline family. Generalized growth has one family. A wave with two active components under a limit of six is eligible. A tied minimum starts at its lowest threshold. Order minima by score, then threshold.
+2. With `adaptiveMultiStart` on, draw new starts for threshold zero, the first successful positive threshold, the additional low log-spaced thresholds, all local minima and all candidates within six AICc units of the best grid score. Method 2 omits the AICc rule. These fits include the standard guess and exclude continuation starts. Keep each better valid fit paired with its new parameters. Then find local minima separately for each configured component limit and decline family. Generalized growth has one family. A wave with two active components under a limit of six is eligible. A tied minimum starts at its lowest threshold. Order minima by score, then threshold.
 3. Use neighboring grid points as the initial bracket. A failed grid fit can define an edge. The outer limits are zero and the total smoothed count. Try a midpoint on each available side, skipping thresholds equivalent to starting every component at the initial observation.
 4. Refit the free continuous parameters at each trial. Start from distinct solutions at the current center and available neighbors, plus the model's initial guess. This deterministic pass leaves the bootstrap random stream independent of the number of trials.
 5. Move the center only for a strict score improvement. Narrow the bracket around the best point. A successful improvement replaces its parent's ranking row and corresponding parameter vector. Other trials stay in the profile. The number of ranking slots remains unchanged.
-6. Sort the updated search results. The normal selection, refitting, final ranking and bootstrap follow. A local winner need not be the final top-ranked fit.
+6. When adaptive multistart is enabled, verify the best score at its final threshold with fresh starts. Sort again after any improvement. The normal selection, refitting, final ranking and bootstrap follow.
 
 The search retains the conditioning and parameter count used by the grid, including the active count used for the threshold penalty. For method 2, the score is the penalized Pearson statistic throughout. The additional trials do not add free parameters.
 
 | Setting | Default | Meaning |
 | --- | ---: | --- |
-| `adaptiveThreshold` | false | Enable refinement after the original grid. |
+| `adaptiveMultiStart` | true | Repeat selected grid fits and verify the final winner independently. |
+| `enhancedStarts` | 60 | Number of fresh Latin hypercube starts per extra fit, before the standard guess and deduplication. |
+| `adaptiveThreshold` | true | Refine the grid after the extra starts. |
 | `refineMaxMinima` | 3 | Maximum local minima per configured limit and family. |
 | `refineMaxRounds` | 10 | Maximum rounds per minimum, with up to two trial thresholds per round. |
 | `refineAICcTol` | 0.01 | Maximum improvement for the stopping check, in units of the ranking score. |
@@ -109,11 +121,13 @@ With these settings, refinement tries at most 60 additional thresholds per eligi
 
 The ABC file stores the original sorted grid in `coarseRMSES` and `coarsePS`, and the updated search in `RMSES` and `PS`. Each ranking row gives active count, threshold, family and score. Its parameter row has the same index. `fitDiagnostics` describes the original grid. In Python, `run.search.coarseRMSES` and `run.search.coarsePS` hold the original grid. The runner exposes the updated search after duplicate removal as `run.searchRMSES` and `run.searchPS`. Use the ABC file for the full search before duplicate removal. The final ranked refits are in `run.RMSES` and `run.PS`.
 
-A nonempty adaptive search saves two CSVs alongside the ABC file and records both numeric matrices with their column names. Use `refinementProfileColumns` and `refinementSummaryColumns` when working with the matrices.
+A nonempty threshold refinement saves two CSVs alongside the ABC file and records both numeric matrices with their column names. Use `refinementProfileColumns` and `refinementSummaryColumns` when working with the matrices.
 
 - **`*-refinementProfile.csv`** contains the original local fit at round 0 and every trial. Group rows by `patchCap`, `declineFamily` and `parentThreshold`. Compare `onset_thr`, the score, decline parameter `q`, `success` and optimizer `exitflag`. Exactly one `selected` row identifies the local winner. A failed trial cannot win.
 - **`*-refinementSummary.csv`** gives one row per bracket with the original and selected thresholds and scores, rounds, stopping code, active count and component-limit flag. Method 2 uses `coarse_penalized_pearson_chi2` and `penalized_pearson_chi2`. Other methods use `coarseAICc` and `AICc`.
 - **`*-thresholdSensitivity.png`** shows score differences from the local minimum against threshold and last activation time, then active count against threshold. Purple triangles flag a delayed activation. To choose a bracket in either language, pass the profile, method, limit, family and original threshold to `plotSpatialWaveThresholdSensitivity` in that order. A CSV supplies the score label. For a numeric Pearson profile, pass method 2.
+
+The `coarseAICc` column in the refinement summary is the score **entering refinement**, after any fresh grid searches. Compare it with `coarseRMSES` for the initial grid. A subsequent improvement during independent verification appears in `multiStartDiagnostics` and the final search arrays. The threshold profile remains a record of the refinement stage.
 
 The profile records `activationTime1` through the configured limit, `secondOnset` and `lastOnset`. Dormant components have missing times. When only one component activates, the two later-onset summaries are missing. `activeChanged` compares the active count with the original parent. `nActive` includes a component starting at the final observation. `nContributing` counts components with measurable growth using the same rule as the decline diagnostic. A component starting at the cutoff has no observed growth.
 

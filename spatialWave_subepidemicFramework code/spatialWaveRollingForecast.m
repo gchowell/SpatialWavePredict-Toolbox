@@ -21,9 +21,11 @@ function R = spatialWaveRollingForecast(forecastDates,forecastingperiod,outbreak
 %   'refit'            false (default): a date whose fit is already in ./output,
 %                      made with the same B, numstartpoints and topmodelsx,
 %                      by the same fit revision with the same fit settings
-%                      (spatialWaveFitSignature.m) and complete, is not
-%                      fitted again, so an interrupted run can
-%                      be continued. true: every date is fitted again.
+%                      and identical calibration counts, is reused only
+%                      after validating FinalFit, the screen and every rank.
+%                      A revised verification outcome is simply rescored.
+%                      A skipped fit sets the fit and score flags to zero,
+%                      with a reason in R.notes. true: refit every date.
 %   'closeFigures'     true (default): the figures a date opens are closed
 %                      before the next date.
 %   'quiet'            false (default): each date prints what a fit and a
@@ -231,7 +233,7 @@ if any(rowsAtDate<1)
 end
 
 % status columns: 1 date number, 2 data rows, 3 input file (1 written, 2 existing and equal to the
-% most recent file, 3 existing and different), 4 fit (1 new, 2 reused), 5 scored (1/0),
+% most recent file, 3 existing and different), 4 fit (0 none, 1 new, 2 reused), 5 scored (1/0),
 % 6 a toolbox warning was given (1/0), 7 seconds
 status=[dateNumbers rowsAtDate nan(nDates,2) zeros(nDates,2) nan(nDates,1)];
 notes=cell(nDates,1);
@@ -282,6 +284,8 @@ for k=1:nDates
         end
         fprintf(fid,[repmat('%.15g\t',1,size(latest,2)-1) '%.15g\n'],latest(1:rowsAtDate(k),:)');
         fclose(fid);
+        % Check the exact values the fitter reads, including file rounding.
+        existing=load(strcat('./input/',dateName));
         status(k,3)=1;
         fprintf('Data: ./input/%s written (the first %d rows of %s).\n',dateName,rowsAtDate(k),latestName);
     end
@@ -289,45 +293,21 @@ for k=1:nDates
     figuresBefore=findall(0,'type','figure');
     try
 
-        % ---- fit, unless a fit of this date with the same B and start points is saved
-        fitName=strcat('./output/modifiedLogisticPatch-original-npatchesfixed-',num2str(nSubepidemics), ...
-            '-onsetfixed-',num2str(onsetFixed),'-typedecline-',num2str(sum(typedecline2)),'-smoothing-',num2str(smoothing),'-', ...
-            cadtemporal,'-',caddisease,'-',datatype,'-',cadregion,'-state-',num2str(outbreakx),'-',dateString, ...
-            '-flag1-',num2str(flag1(1)),'-method-',num2str(methodFit),'-dist-',num2str(distFit), ...
-            '-calibrationperiod-',num2str(calibrationLength),'-rank-1.mat');
+        % SW-21. The origin file, not the later verification snapshot,
+        % determines whether the saved fit is still current.
+        tag=strcat(cadtemporal,'-',caddisease,'-',datatype,'-',cadregion,'-state-',num2str(outbreakx),'-',dateString);
+        files=spatialWaveFitRecord('files',tag,nSubepidemics,onsetFixed,typedecline2, ...
+            smoothing,flag1,methodFit,distFit,calibrationLength);
+        key=spatialWaveFitRecord('fingerprint',existing(:,outbreakx),outbreakx,datevecfirst1, ...
+            DT,cumulative1,calibrationLength,tag);
+        request=[B numstartpoints topmodelsSetting];
+        status(k,4)=0;
         reuse=false;
-        if ~refit && exist(fitName,'file')==2
-            % The file of rank 1 holds the driver's variables at the time it was
-            % saved. The fit is used again if it was made with the same B, start
-            % points and number of top models, and if it is complete: the ranking
-            % file (FinalFit-...) and the file of its last rank exist.
-            inFile=whos('-file',fitName);
-            wanted={'M','numstartpoints','topmodelsx','topmodelsRequested','fitRevision','fitSettings'};
-            wanted=wanted(ismember(wanted,{inFile.name}));
-            saved=load(fitName,wanted{:});
-            sameSettings=isfield(saved,'M') && isfield(saved,'numstartpoints') && isequal(saved.M,B) && isequal(saved.numstartpoints,numstartpoints);
-            if sameSettings && isfield(saved,'topmodelsRequested')
-                sameSettings=isequal(saved.topmodelsRequested,topmodelsSetting);
-            end
-            if isfield(saved,'topmodelsx')
-                lastRank=saved.topmodelsx;
-            else
-                lastRank=topmodelsSetting;
-            end
-            rankingName=strrep(strrep(fitName,'modifiedLogisticPatch-original-','FinalFit-original-'),'-rank-1.mat','.mat');
-            complete=exist(strcat(fitName(1:end-5),num2str(lastRank),'.mat'),'file')==2 && exist(rankingName,'file')==2;
-            % The fit must also have been made by the current fit revision with
-            % the same fit settings (spatialWaveFitSignature.m).
-            [sameSignature,signatureDifferences]=spatialWaveFitSignature(saved);
-            clear saved
-            if sameSettings && complete && sameSignature
-                reuse=true;
-            elseif sameSettings && complete
-                fprintf('Fit: the saved fit of this date is not reused (%s); the date is fitted again.\n',strjoin(signatureDifferences,', '));
-            elseif ~sameSettings
-                fprintf('Fit: a saved fit of this date was made with other values of B, numstartpoints or topmodelsx; the date is fitted again.\n');
-            else
-                fprintf('Fit: the saved fit of this date is incomplete (the ranking file or the file of rank %d is missing); the date is fitted again.\n',lastRank);
+        if ~refit && exist(files.complete,'file')==2
+            [saved,why]=spatialWaveFitRecord('check',files,key,request);
+            reuse=~isempty(saved);
+            if ~reuse
+                fprintf('Fit: refitting this date (%s).\n',why);
             end
         end
         lastwarn('');
@@ -338,9 +318,7 @@ for k=1:nDates
         else
             % ---- keep a copy of the fit files this fit replaces
             if keepReplaced
-                screenName=strrep(strrep(fitName,'modifiedLogisticPatch-original-','ABC-original-'),'-rank-1.mat','.mat');
-                rankingName=strrep(strrep(fitName,'modifiedLogisticPatch-original-','FinalFit-original-'),'-rank-1.mat','.mat');
-                existingFiles=[dir(strcat(fitName(1:end-5),'*.mat'));dir(screenName);dir(rankingName)];
+                existingFiles=[dir([files.prefix '*.mat']);dir(files.screen);dir(files.complete)];
                 nCopied=0;
                 for q=1:numel(existingFiles)
                     if exist('./output/replaced-by-rolling','dir')~=7
@@ -357,9 +335,16 @@ for k=1:nDates
                 end
             end
             if quiet
-                consoleText=evalc('Run_SW_subepidemicFramework(outbreakx,dateString);');
+                consoleText=evalc('outcome=Run_SW_subepidemicFramework(outbreakx,dateString);');
             else
-                Run_SW_subepidemicFramework(outbreakx,dateString);
+                outcome=Run_SW_subepidemicFramework(outbreakx,dateString);
+            end
+            if ~outcome.success
+                error('SpatialWave:FitSkipped','%s',outcome.reason);
+            end
+            [saved,why]=spatialWaveFitRecord('check',files,key,request);
+            if isempty(saved) || ~strcmp(saved.fitRunId,outcome.runId)
+                error('SpatialWave:IncompleteFit','New fit could not be verified. %s',why);
             end
             status(k,4)=1;
             if quiet
@@ -412,8 +397,14 @@ for k=1:nDates
         end
 
     catch problem
-        notes{k}=sprintf('failed: %s',problem.message);
-        warning('SpatialWave:RollingDateFailed','Forecast date %s failed and is left out: %s',dateString,problem.message);
+        if strcmp(problem.identifier,'SpatialWave:FitSkipped')
+            notes{k}=sprintf('skipped: %s',problem.message);
+            status(k,6)=1;
+            warning('SpatialWave:RollingDateSkipped','Forecast date %s %s',dateString,notes{k});
+        else
+            notes{k}=sprintf('failed: %s',problem.message);
+            warning('SpatialWave:RollingDateFailed','Forecast date %s failed and is left out: %s',dateString,problem.message);
+        end
     end
 
     if closeFigures
@@ -436,7 +427,7 @@ end
 R=struct();
 R.dates=cellstr(datestr(dateNumbers,'mm-dd-yyyy'));
 R.status=status;
-R.statusColumns={'date number','data rows','input file (1 written, 2 existing, 3 existing and different)','fit (1 new, 2 reused)','scored','toolbox warning (1/0)','seconds'};
+R.statusColumns={'date number','data rows','input file (1 written, 2 existing, 3 existing and different)','fit (0 none, 1 new, 2 reused)','scored','toolbox warning (1/0)','seconds'};
 R.notes=notes;
 R.scores=scores;
 R.scoresColumns={'date number','model','horizon','MAE','MSE','Coverage 95%PI','WIS','WIS of the baseline', ...

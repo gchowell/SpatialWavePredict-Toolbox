@@ -26,10 +26,11 @@ from .io import OutputNames, writetable
 from .optionsets import options as default_options
 from .optionsets import options_forecast as default_options_forecast
 from .optionsets import resolve_options
-from .ranking import load_rank_file
+from .ranking import loadSpatialWaveFinalRanking
+from .fit_guard import check_bundle
 from .runners import Run_SW_subepidemicFramework
 from .scores import spatialWaveForecastScores, spatialWaveModelErrorIntervals
-from .settings import resolve_fit_settings, spatialWaveFitSignature
+from .settings import resolve_fit_settings
 from .utils import Struct, cadtemporal_of, data_file_name, datenum, datestr, datevec, find_input_file, load_matrix, mat2str
 
 SUMMARY_COLUMNS = [
@@ -46,7 +47,7 @@ SCORES_COLUMNS = [
 ]
 
 STATUS_COLUMNS = ["date number", "data rows", "input file (1 written, 2 existing, 3 existing and different)",
-                  "fit (1 new, 2 reused)", "scored", "toolbox warning (1/0)", "seconds"]  # fmt: skip
+                  "fit (0 no fit, 1 new, 2 reused)", "scored", "toolbox warning (1/0)", "seconds"]  # fmt: skip
 
 
 def spatialWaveRollingSummary(scores, horizon):
@@ -257,7 +258,8 @@ def spatialWaveRollingForecast(
     weight_type1 : ensemble weights (None = ``options_forecast``)
     refit : False (default): a date whose fit is already in ``output_dir``,
         made with the same B, numstartpoints and topmodelsx, by the same fit
-        revision with the same fit settings and complete, is not fitted again,
+        revision with the same fit settings and calibration data, is reused
+        only when the screen and all ranks agree with FinalFit,
         so an interrupted run can be continued. True: every date is fitted
         again.
     closeFigures : True (default): the figures a date opens are closed before
@@ -347,11 +349,6 @@ def spatialWaveRollingForecast(
     DT = opts.DT
     datevecfirst1 = opts.datevecfirst1
     datevecend1 = opts.datevecend1
-    numstartpoints = opts.numstartpoints
-    topmodelsSetting = opts.topmodelsx
-    B = opts.B
-    if opts.npatches_fixed == 1:
-        topmodelsSetting = 1  # as in the fit driver
 
     if forecastingperiod is None or np.size(forecastingperiod) == 0:
         forecastingperiod = fopts.forecastingperiod
@@ -439,7 +436,7 @@ def spatialWaveRollingForecast(
         )
 
     # status columns: 1 date number, 2 data rows, 3 input file (1 written, 2 existing and equal to the
-    # most recent file, 3 existing and different), 4 fit (1 new, 2 reused), 5 scored (1/0),
+    # most recent file, 3 existing and different), 4 fit (0 no fit, 1 new, 2 reused), 5 scored (1/0),
     # 6 a toolbox warning was given (1/0), 7 seconds
     status = np.column_stack([dateNumbers, rowsAtDate, np.full((nDates, 2), np.nan), np.zeros((nDates, 2)),
                               np.full(nDates, np.nan)]).astype(float)  # fmt: skip
@@ -497,7 +494,7 @@ def spatialWaveRollingForecast(
             try:
                 with open(os.path.join(input_dir, dateName), "w") as fid:
                     for row in latest[: rowsAtDate[k], :]:
-                        fid.write("\t".join("%.15g" % v for v in row) + "\n")
+                        fid.write("\t".join("%.17g" % v for v in row) + "\n")
             except OSError:
                 raise SpatialWaveError(
                     "SpatialWave:RollingInput",
@@ -513,47 +510,20 @@ def spatialWaveRollingForecast(
             figuresBefore = set(plt.get_fignums())
 
         try:
-            # ---- fit, unless a fit of this date with the same B and start points is saved
+            # A single corrupt or mixed file invalidates the complete origin.
             names = OutputNames(opts, outbreakx, dateString, output_dir)
             fitName = names.ranked_mat(1)
             reuse = False
-            if not refit and os.path.isfile(fitName):
-                # The file of rank 1 holds the driver's variables at the time it
-                # was saved. The fit is used again if it was made with the same B,
-                # start points and number of top models, and if it is complete:
-                # the ranking file (FinalFit-...) and the file of its last rank exist.
-                saved = load_rank_file(fitName)
-                sameSettings = (
-                    "M" in saved and "numstartpoints" in saved and saved.M == B and saved.numstartpoints == numstartpoints
-                )
-                if sameSettings and "topmodelsRequested" in saved:
-                    sameSettings = saved.topmodelsRequested == topmodelsSetting
-                lastRank = int(saved.topmodelsx) if "topmodelsx" in saved else topmodelsSetting
-                complete = os.path.isfile(names.ranked_mat(lastRank)) and os.path.isfile(names.finalfit_mat())
-                # The fit must also have been made by the current fit revision
-                # with the same fit settings (spatialWaveFitSignature).
-                signature = None
-                if "fitRevision" in saved and saved.fitSettings is not None:
-                    signature = dict(fitRevision=saved.fitRevision, fitSettings=saved.fitSettings)
-                sameSignature, signatureDifferences = spatialWaveFitSignature(signature, fitSettings)
-                del saved
-                if sameSettings and complete and sameSignature:
+            status[k, 3] = 0
+            if not refit and os.path.isfile(names.finalfit_mat()):
+                try:
+                    ranking = loadSpatialWaveFinalRanking(names.abc_mat())
+                    check_bundle(ranking, names, opts, fitSettings, input_dir)
                     reuse = True
-                elif sameSettings and complete:
-                    print(
-                        "Fit: the saved fit of this date is not reused (%s); the date is fitted again."
-                        % ", ".join(signatureDifferences)
-                    )
-                elif not sameSettings:
-                    print(
-                        "Fit: a saved fit of this date was made with other values of B, numstartpoints or "
-                        "topmodelsx; the date is fitted again."
-                    )
-                else:
-                    print(
-                        "Fit: the saved fit of this date is incomplete (the ranking file or the file of rank %d "
-                        "is missing); the date is fitted again." % lastRank
-                    )
+                except Exception as problem:
+                    # MAT readers can raise OS, decompression and parse errors.
+                    # Only cache inspection is recoverable here, never a fit.
+                    print("Fit: rebuilding saved fit (%s)." % problem)
 
             lastwarn("")
             consoleText = ""
@@ -587,10 +557,21 @@ def spatialWaveRollingForecast(
                     with contextlib.redirect_stdout(buffer), warnings.catch_warnings():
                         warnings.simplefilter("always", SpatialWaveWarning)
                         with contextlib.redirect_stderr(buffer):
-                            Run_SW_subepidemicFramework(outbreakx, dateString, **kwargs)
+                            fitted = Run_SW_subepidemicFramework(outbreakx, dateString, **kwargs)
                     consoleText = buffer.getvalue()
                 else:
-                    Run_SW_subepidemicFramework(outbreakx, dateString, **kwargs)
+                    fitted = Run_SW_subepidemicFramework(outbreakx, dateString, **kwargs)
+                if not fitted:
+                    reason, identifier = lastwarn()
+                    notes[k] = "skipped: " + (reason or "no new fit was returned")
+                    status[k, 5] = 1
+                    spatialWaveWarning("SpatialWave:RollingDateSkipped", "Forecast date %s %s (%s).",
+                                       dateString, notes[k], identifier)
+                    continue
+                # Only a completion record from this call may authorize scoring.
+                published = loadSpatialWaveFinalRanking(names.abc_mat())
+                if published.fitRunId != fitted[0].finalRanking.fitRunId:
+                    raise SpatialWaveError("SpatialWave:IncompleteFit", "Another fit replaced this origin.")
                 status[k, 3] = 1
                 if quiet:
                     print("Fit: new.%s" % _localWarningText())
@@ -663,13 +644,14 @@ def spatialWaveRollingForecast(
                 "SpatialWave:RollingDateFailed", "Forecast date %s failed and is left out: %s", dateString, message
             )
 
-        if closeFigures and plot:
-            import matplotlib.pyplot as plt
+        finally:
+            if closeFigures and plot:
+                import matplotlib.pyplot as plt
 
-            for number in plt.get_fignums():
-                if number not in figuresBefore:
-                    plt.close(number)
-        status[k, 6] = time.time() - timeStart
+                for number in plt.get_fignums():
+                    if number not in figuresBefore:
+                        plt.close(number)
+            status[k, 6] = time.time() - timeStart
 
     # ----------------------------------------------------------- summary
     summary, summaryColumns = spatialWaveRollingSummary(scores, forecastingperiod)

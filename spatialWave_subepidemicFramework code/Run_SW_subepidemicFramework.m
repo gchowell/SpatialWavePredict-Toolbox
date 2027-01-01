@@ -3,7 +3,9 @@
 % < Author: Gerardo Chowell  ==================================================>
 % <============================================================================>
 
-function Run_SW_subepidemicFramework(outbreakx_pass,caddate1_pass)
+function outcome=Run_SW_subepidemicFramework(outbreakx_pass,caddate1_pass)
+% Optional result, one per area. A successful fit has a new completed runId.
+% A skipped fit returns success=false and explains why no model was saved.
 
 % <============================================================================>
 % <=================== Declare global variables =======================================>
@@ -54,9 +56,10 @@ end
 % had been called for that area alone. Before, the data matrix was cleared
 % after the first area, so the second one failed, and the output file names
 % were built from the whole vector outbreakx.
+outcome=repmat(struct('area',[],'success',false,'reason','','runId',''),1,numel(outbreakx));
 if numel(outbreakx)>1
-    for area1=outbreakx(:)'
-        Run_SW_subepidemicFramework(area1,caddate1);
+    for iArea=1:numel(outbreakx)
+        outcome(iArea)=Run_SW_subepidemicFramework(outbreakx(iArea),caddate1);
     end
     return
 end
@@ -191,7 +194,11 @@ typedecline2=typedecline2_INP; % 1=exponential decline in subepidemic size; 2=po
 % <============ Load data and proceed to parameter estimation ================================>
 % <==============================================================================>
 
-%pause(10*rand)
+% SW-21. Invalidate the old completion record before any skip or new write.
+outcome.area=outbreakx;
+fitFiles=spatialWaveFitRecord('files',datafilename2(1:end-4),npatches_fixed,onset_fixed, ...
+    typedecline2,smoothfactor1,flag1,method1,dist1,calibrationperiod1);
+fitRunId=spatialWaveFitRecord('begin',fitFiles);
 data=load(strcat('./input/',datafilename1)); % load time series dataset (rows=time, cols=regions/areas)
 
 if isempty(data)
@@ -222,6 +229,8 @@ for outbreak1=outbreakx
 
     % Use the same validated input flag as the filename builder and getData.
     data1=dataprov(outbreak1,:)';
+    calibrationFingerprint=spatialWaveFitRecord('fingerprint',data1,outbreak1,datevecfirst1, ...
+        DT,cumulative1,calibrationperiod1,datafilename2(1:end-4));
     if cumulative1==1
         data1=[data1(1);diff(data1)]; % Convert cumulative counts to incidence.
     end
@@ -313,8 +322,9 @@ for outbreak1=outbreakx
             error('SpatialWave:TooManyParameters', ...
                 'The calibration period must contain at least %d observations for this model.',k+3);
         end
-        length(data1)
-        'small number of data points..'
+        outcome.reason=sprintf(['Area %d has only %d observations after trimming. ' ...
+            'At least eight are required. No fit was saved.'],outbreak1,length(data1));
+        warning('SpatialWave:SeriesTooShort','%s',outcome.reason);
         continue
     end
 
@@ -340,7 +350,7 @@ for outbreak1=outbreakx
     % <===================== Derive the best fitting sub-epidemic models ==================================>
     % <=======================================================================================>
 
-    [RMSESx,PS,npatches,onset_thr,typedecline1,~]=fittingModifiedLogisticFunctionPatchABC(datafilename2,data1,DT,t_window,M,flag1,typedecline2,numstartpoints);
+    [RMSESx,PS,npatches,onset_thr,typedecline1,~]=fittingModifiedLogisticFunctionPatchABC(datafilename2,data1,DT,t_window,M,flag1,typedecline2,numstartpoints,true,fitRunId,calibrationFingerprint);
 
     % Deduplicate the search table once, with parameter/score alignment.
     [RMSESx,searchUniqueIndex]=unique(RMSESx,'rows','stable');
@@ -369,8 +379,7 @@ for outbreak1=outbreakx
         
         [Phatss,npatches,onset_thr,typedecline1,curves,bestfit,data1,P0,AICc_best,RelLik_best,factor1,d,fitResult,bootstrapDiagnostics]=fittingModifiedLogisticFunctionPatchMultiple(RMSESx,relativelik_i,PS,data1,DT,t_window,M,flag1,numstartpoints,rank1);
   
-        cadfilename1=strcat('./output/modifiedLogisticPatch-original-npatchesfixed-',num2str(npatches_fixed),'-onsetfixed-',num2str(onset_fixed),'-typedecline-',num2str(sum(typedecline2)),'-smoothing-',num2str(smoothfactor1),'-',datafilename2(1:end-4),'-flag1-',num2str(flag1(1)),'-method-',num2str(method1),'-dist-',num2str(dist1),'-calibrationperiod-',num2str(calibrationperiod1),'-rank-',num2str(rank1),'.mat');
-        
+        cadfilename1=[fitFiles.prefix num2str(rank1) '.mat'];
         finalFiles{rank1}=cadfilename1;
         stageFile=fullfile(stageDir,sprintf('selected-%d.mat',rank1));
         stagedFiles{rank1}=stageFile;
@@ -379,12 +388,9 @@ for outbreak1=outbreakx
         strcat('selected-model-',num2str(rank1),'-complete!')
     end
 
-    rankingFile=strcat('./output/FinalFit-original-npatchesfixed-',num2str(npatches_fixed), ...
-        '-onsetfixed-',num2str(onset_fixed),'-typedecline-',num2str(sum(typedecline2)), ...
-        '-smoothing-',num2str(smoothfactor1),'-',datafilename2(1:end-4), ...
-        '-flag1-',num2str(flag1(1)),'-method-',num2str(method1),'-dist-',num2str(dist1), ...
-        '-calibrationperiod-',num2str(calibrationperiod1),'.mat');
-    finalRanking=finalizeSpatialWaveFits(stagedFiles,finalFiles,rankingFile);
+    finalRanking=finalizeSpatialWaveFits(stagedFiles,finalFiles,fitFiles.complete,fitFiles);
+    outcome.success=true;
+    outcome.runId=finalRanking.fitRunId;
     rmdir(stageDir,'s');
 
     % Revision SW-2. Report (do not remove) ranked models with the same curve

@@ -44,7 +44,10 @@ U = struct();
 % Fit every threshold from the common start set only:
 % U.continuationStart = false;
 %
-% Optional local refinement after the full grid search:
+% SW-22 repeats selected fits and checks the winner independently.
+% To reproduce the original grid, set both adaptive switches to false.
+% U.adaptiveMultiStart = true;
+% U.enhancedStarts = 60;
 % U.adaptiveThreshold = true;
 % U.refineMaxMinima = 3;
 % U.refineMaxRounds = 10;

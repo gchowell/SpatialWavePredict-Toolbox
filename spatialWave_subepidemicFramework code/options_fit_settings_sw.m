@@ -3,7 +3,9 @@ U = struct();
 U.useParallel = true;
 U.weekdayAdjustment = false;
 U.modelErrorIntervals = true;
-U.adaptiveThreshold = false;
+U.adaptiveMultiStart = true;
+U.enhancedStarts = 60;
+U.adaptiveThreshold = true;
 U.plotThresholdSensitivity = false;
 U.checkPatchLimit = true;
 end

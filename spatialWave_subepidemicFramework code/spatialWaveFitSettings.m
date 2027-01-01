@@ -70,8 +70,13 @@ function S = spatialWaveFitSettings()
 %                       of cases wide, and waves whose sub-epidemics start
 %                       early were not among the candidates. 0: the regular
 %                       grid alone, as before.
-%     adaptiveThreshold false: keep the original grid. When enabled, refine
-%                       local minima within each asynchronous wave family.
+%     adaptiveMultiStart true: independently repeat selected grid fits,
+%                       then verify the winner after any threshold refinement.
+%     enhancedStarts    60: fresh random starts per additional search, plus
+%                       the standard guess. The bootstrap has its own budget.
+%     adaptiveThreshold true: refine local minima within each asynchronous
+%                       wave family. Disable both adaptive settings to run
+%                       the original grid search.
 %     refineMaxMinima   3: maximum minima for each configured cap and family.
 %     refineMaxRounds   10: maximum midpoint rounds per minimum.
 %     refineAICcTol     0.01: ranking score improvement allowed for early
@@ -159,7 +164,8 @@ S = struct( ...
     'continuationStart',true, ...
     'firstThresholdStartFactor',3, ...
     'thresholdLowPoints',6, ...
-    'adaptiveThreshold',false,'plotThresholdSensitivity',false,'checkPatchLimit',true, ...
+    'adaptiveMultiStart',true,'enhancedStarts',60, ...
+    'adaptiveThreshold',true,'plotThresholdSensitivity',false,'checkPatchLimit',true, ...
     'refineMaxMinima',3,'refineMaxRounds',10,'refineAICcTol',0.01,'refineOnsetTol',0.1, ...
     'bootstrapStarts',1, ...
     'rngSeed',1, ...
@@ -198,7 +204,7 @@ if ~(ischar(v) && isrow(v) && any(strcmp(v,{'pearson','legacy'})))
 end
 S.dispersionMethod = v;
 flags = {'logScaleR','logScaleK','logScaleAlpha','countLikelihoodOnRawData','useParallel','polish','continuationStart','rBoundsByKernel','legacyBounds', ...
-    'adaptiveThreshold','plotThresholdSensitivity','checkPatchLimit'};
+    'adaptiveThreshold','adaptiveMultiStart','plotThresholdSensitivity','checkPatchLimit'};
 for k = 1:numel(flags)
     v = S.(flags{k});
     if ~((islogical(v) || isnumeric(v)) && isscalar(v) && (v==0 || v==1))
@@ -229,8 +235,8 @@ for name = {'refineAICcTol','refineOnsetTol'}
     end
     S.(name{1}) = double(v);
 end
-counts = {'fitMaxAttempts','bootstrapStarts','thresholdLowPoints','refineMaxMinima','refineMaxRounds'};
-minimum = [1 0 0 1 1];
+counts = {'fitMaxAttempts','bootstrapStarts','thresholdLowPoints','refineMaxMinima','refineMaxRounds','enhancedStarts'};
+minimum = [1 0 0 1 1 1];
 for k = 1:numel(counts)
     v = S.(counts{k});
     if ~(isnumeric(v) && isreal(v) && isscalar(v) && isfinite(v) && v==fix(v) && v>=minimum(k))
@@ -239,6 +245,7 @@ for k = 1:numel(counts)
 end
 S.refineMaxMinima = double(S.refineMaxMinima);
 S.refineMaxRounds = double(S.refineMaxRounds);
+S.enhancedStarts = double(S.enhancedStarts);
 bounds = {'rLB','rUB','pLB','pUB','aLB','aUB','KLB','KUB','qLB','qUB'};
 for k = 1:numel(bounds)
     v = S.(bounds{k});

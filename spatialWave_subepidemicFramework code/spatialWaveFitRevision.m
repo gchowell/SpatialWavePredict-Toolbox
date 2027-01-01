@@ -23,5 +23,7 @@ function revision = spatialWaveFitRevision()
 % SW-18 aligns growth bounds, validates active capacities and preserves zeros.
 % SW-19 isolates random streams and fixes q for one component.
 % SW-20 estimates empirical dispersion from each ranked fit.
-revision = 'SW-20';
+% SW-21 validates rolling input and completion of the full fit.
+% SW-22 re-searches selected candidates and independently verifies the winner.
+revision = 'SW-22';
 end

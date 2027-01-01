@@ -8,7 +8,7 @@ The public workflow follows the MATLAB names, argument order and output conventi
 
 [Quick start](#quick-start) · [MATLAB to Python](#matlab-to-python) · [Options and settings](#options-and-settings) · [Differences from MATLAB](#differences-from-matlab) · [Tests and validation](#tests-and-validation)
 
-**Version 2.3.1+sw20 (SW-20, unreleased).** Refit saved results before forecasting. A single configured component now uses the SubEpiPredict growth guesses with `q = 0`. A fixed seed separates the initial search, bootstrap observations, refit starts and forecast noise. Only free parameters are perturbed. The previous revision aligned the growth bounds with SubEpiPredict for one component, checked active capacities and rejected material cumulative declines. Zero incidence stays zero in fitting, simulation and scoring. The grid remains the default for [onset thresholds](../docs/adaptive-threshold.md).
+**Version 2.3.1+sw22 (SW-22, unreleased).** This package includes SW-21 and SW-22. Refit earlier results. Keep the ABC file, all ranked files and the final ranking together. The [MATLAB and Python guide](../docs/adaptive-threshold.md) explains the new search settings and diagnostics.
 
 With `method1=0` and `dist1=2`, the default fit estimates Pearson dispersion separately for each rank. To reproduce the rolling estimate, pass `fit_settings={"dispersionMethod": "legacy"}` to the fit runner. Refit to change dispersion. Ranked and ensemble point scores now use `point_forecast = predictive_median`, the nonnegative issued median. Trajectory files retain `model_median` and append `predictive_mean`.
 
@@ -52,7 +52,7 @@ ranked, ensembles, baseline, scores, identified, quantiles = sw.plotForecast_SW_
     area, origin, horizon, weightType)
 ```
 
-The fit searches one sub-epidemic and waves of six sub-epidemics over 81 onset thresholds and two decline families (163 candidates), then bootstraps the four best models 300 times each. On a two-core machine it took about 13 minutes serially and 7 minutes with `fit_settings={'useParallel': True}` (see [Options and settings](#options-and-settings)). The results go to `./output`, in the folder Python is run from.
+The first pass screens 163 candidates in this example. SW-22 revisits selected candidates with new starts, refines local minima and verifies the winner before bootstrapping the four selected models 300 times each. The extra searches increase runtime. Results go to `./output` by default. The older figures below illustrate the workflow and can differ from a fresh adaptive run.
 
 `scores` has one row per model and horizon, `[model, horizon, MAE, MSE, coverage of the 95% PI, WIS, WIS relative to the baseline]`; model 0 is the flat baseline, model k is ranked model k and model 100+k is Ensemble(k). To compare the models over the full 30 days:
 
@@ -147,7 +147,7 @@ Every MATLAB function of the code directory is available under its MATLAB name (
 
 ### Adaptive thresholds
 
-For the quick-start example, turn on refinement and figure export before running the fit. Keep these results in their own directory. Supply the same `output_dir` to the plotting and forecast functions.
+SW-22 enables `adaptiveMultiStart=True`, `enhancedStarts=60` and `adaptiveThreshold=True` by default. To export the refinement figure as well, use the following settings. Supply the same `output_dir` to plotting and forecasting functions.
 
 ```python
 import spatialwavepredict as sw
@@ -161,7 +161,11 @@ print(run.search.refinementSummary)
 print(run.finalRanking.fits[0].patchDiagnostic)
 ```
 
-The default `checkPatchLimit=True` also runs with the original grid. Refit SW-15 results for comparisons. See the [threshold guide](../docs/adaptive-threshold.md) for a smaller example and how to read the warnings.
+The last row of `run.search.multiStartDiagnostics` is the independent check. Read its columns using `run.search.multiStartDiagnosticsColumns`. A zero in `stable` flags a disagreement. The best valid result is kept. The default `checkPatchLimit=True` reports whether a further activation was delayed. To run the original grid use `dict(sw.options_fit_settings_sw(), adaptiveMultiStart=False, adaptiveThreshold=False)`.
+
+### Rolling fit reuse
+
+SW-21 validates calibration inputs, including the previous cumulative observation, against the dated file for the forecast origin. To correct the calibration history, update that origin file. A changed input or a missing, mixed or corrupt set of ranked fits triggers a refit. A verification-only revision updates scores using the saved fit. A skipped refit produces no scores for that origin. Review `R.status` and `R.notes` in the result of `spatialWaveRollingForecast`.
 
 ### Other settings
 
@@ -248,6 +252,7 @@ For absolute deviations (`method1 = 6`), explicitly setting `dist1 = 1` uses Poi
 ```bash
 cd python
 python -m pytest tests/test_structural_diagnostics.py
+python -m pytest -q tests/test_rolling_safeguards.py tests/test_adaptive_multistart.py
 python -m pytest tests/test_activation_accuracy.py tests/test_adaptive_threshold.py tests/test_patch_diagnostic.py tests/test_threshold_plot.py
 python -m pytest -m "not slow"
 python -m pytest
@@ -269,7 +274,7 @@ The script prints `PASS 9 configurations, 27 paired refits, 14 leads, 23 quantil
 
 ### Agreement with the MATLAB toolbox
 
-The archived comparison below uses the published MATLAB quick-start values from SW-15. The current SW-20 one-component results appear above.
+The archived comparison below uses the published MATLAB quick-start values from SW-15. The SW-20 one-component comparison above also predates the new defaults.
 
 The MATLAB figure, the Python fit, its figures in [`docs/images`](docs/images) and the forecast scores below were made with revision SW-15 (2026-12-10). The four models and their AICc, below, are unchanged since revision SW-12 in both; the Python forecast scores differ from those of its SW-12 run. Before revision SW-12 the AICc of the same four models was 1343.27, 1345.32, 1346.88 and 1353.92.
 
@@ -285,7 +290,7 @@ The MATLAB figure, the Python fit, its figures in [`docs/images`](docs/images) a
 
 - **One more model.** For the candidate with six sub-epidemics, power-law decline and C_thr = 73.0406, the Python search found a minimum with AICc 1202.16, lower than any model of the MATLAB figure: r = 0.549882, p = 0.924343, K = 328101.7, q = 0.210030 (sum of squared errors 4.1138e7 against the 7-day moving average). It is ranked model 1 of the Python fit. One of the 22 local runs of that candidate ended there, so a search can miss it; whether the MATLAB search reaches it has not been checked. The AICc was confirmed with the second simulator. This model fits the calibration period best and forecasts worst: over the 30 days its WIS is 3.1 times the baseline's, while ranked models 2 and 3 (MATLAB's 1 and 2) score 0.44 and 0.42, and with Akaike weights the ensembles follow ranked model 1.
 
-[`docs/validation/quickstart_vs_matlab.py`](docs/validation/quickstart_vs_matlab.py) repeats the comparison; its output is in [`quickstart_vs_matlab.txt`](docs/validation/quickstart_vs_matlab.txt).
+[`docs/validation/quickstart_vs_matlab.py`](docs/validation/quickstart_vs_matlab.py) checks the current search against the historical MATLAB figure using the original grid. It writes the new comparison to the specified output folder. The archived comparison is in [`quickstart_vs_matlab.txt`](docs/validation/quickstart_vs_matlab.txt).
 
 Bootstrap intervals, forecast scores and figures that depend on random numbers were not compared number by number; they differ from MATLAB's as two seeds do. The presets other than the quick start were run with small settings only (few start points and bootstrap refits), not with the settings of their files.
 

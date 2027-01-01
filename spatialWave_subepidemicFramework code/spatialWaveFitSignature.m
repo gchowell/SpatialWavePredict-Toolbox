@@ -16,7 +16,8 @@ function [same,differences] = spatialWaveFitSignature(saved)
 %   (PIIscale, notIdentifiedRatio, weaklyIdentifiedPII, tradeoffCorrelation)
 %   and of the intervals for model error (modelError...). Plotting the
 %   threshold sensitivity is independent of the saved estimates. Compare
-%   refinement tolerances and limits only when refinement is on. A setting added
+%   refinement tolerances and limits only when refinement is on. Check
+%   enhancedStarts only if adaptiveMultiStart is enabled. A setting added
 %   after revision SW-2 (weekdayAdjustment, rBoundsByKernel) is taken as
 %   switched off in a fit saved before it existed, so such a fit stays usable
 %   while the setting is off and is out of date once it is switched on.
@@ -33,7 +34,7 @@ notCompared = {'useParallel','baselineWindow','PIIscale','notIdentifiedRatio','w
 % Settings added after revision SW-2 that change the fit, with the value that
 % reproduces a fit made before they existed.
 addedLater = struct('weekdayAdjustment',false,'rBoundsByKernel',false, ...
-    'adaptiveThreshold',false,'checkPatchLimit',false,'legacyBounds',true, ...
+    'adaptiveThreshold',false,'adaptiveMultiStart',false,'checkPatchLimit',false,'legacyBounds',true, ...
     'dispersionMethod','legacy');
 differences = {};
 if ~(isstruct(saved) && isfield(saved,'fitRevision') && isfield(saved,'fitSettings') && isstruct(saved.fitSettings))
@@ -45,6 +46,9 @@ if ~isequal(saved.fitRevision,spatialWaveFitRevision())
     differences{end+1} = sprintf('fit revision %s, now %s',localText(saved.fitRevision),spatialWaveFitRevision());
 end
 current = spatialWaveFitSettings();
+if ~current.adaptiveMultiStart
+    notCompared{end+1} = 'enhancedStarts';
+end
 if ~current.adaptiveThreshold
     notCompared = [notCompared {'refineMaxMinima','refineMaxRounds','refineAICcTol','refineOnsetTol'}];
 end
@@ -64,7 +68,7 @@ for k = 1:numel(names)
         recorded = true;
     else
         recorded = false;
-        if strncmp(name,'refine',6)
+        if strncmp(name,'refine',6) || strcmp(name,'enhancedStarts')
             differences{end+1} = sprintf('the saved fit is missing setting %s',name); %#ok<AGROW>
         end
     end

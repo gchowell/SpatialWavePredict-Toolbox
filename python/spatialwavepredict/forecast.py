@@ -16,6 +16,7 @@ from .aicc import criterion_labels, spatialWaveErrorStructure
 from .doubling import getDoublingTimeCurve
 from .errors import SpatialWaveError, spatialWaveWarning
 from .figures import COMPONENT_COLORS, FONT_SIZE, GRAY7, date_ticks, plot_curves, series_dates, spatialWavePanelGrid
+from .fit_guard import check_bundle
 from .fitting import _fit_file_stem
 from .identifiability import spatialWaveSavedIdentifiability, spatialWaveWritePII, structural_summary
 from .io import QUANT_NAMES_RANKED, OutputNames, snapshot_rows, getData, load_mat, save_mat, writetable
@@ -548,6 +549,10 @@ def plotForecast_SW_subepidemicFramework(
     cadfilename2 = names.cadfilename2
 
     finalRanking = loadSpatialWaveFinalRanking(names.abc_mat())
+    try:
+        check_bundle(finalRanking, names, opts, None, input_dir)
+    except Exception as problem:
+        raise SpatialWaveError("SpatialWave:IncompleteFit", "Cannot forecast from this fit. %s" % problem) from problem
     topmodels1 = list(range(1, min(opts.topmodelsx, finalRanking.numModels) + 1))
     if npatches_fixed == 1:
         topmodels1 = [1]

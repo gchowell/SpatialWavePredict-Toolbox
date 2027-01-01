@@ -32,9 +32,11 @@ pytestmark = pytest.mark.slow
 AREA = 52
 ORIGIN = "05-11-2020"
 SMALL = dict(numstartpoints=2, B=10, npatches_fixed=3, topmodelsx=3, calibrationperiod1=45)
-SMALL_SETTINGS = dict(thresholdLowPoints=2)
+# Keep the grid and bootstrap fixtures independent of adaptive model selection.
+GRID = dict(adaptiveMultiStart=False, adaptiveThreshold=False)
+SMALL_SETTINGS = dict(GRID, thresholdLowPoints=2)
 TINY = dict(numstartpoints=1, B=6, npatches_fixed=2, topmodelsx=2, calibrationperiod1=30, typedecline2=[1])
-TINY_SETTINGS = dict(thresholdLowPoints=0, firstThresholdStartFactor=1)
+TINY_SETTINGS = dict(GRID, thresholdLowPoints=0, firstThresholdStartFactor=1)
 
 
 def _fit(out, options, settings, area=AREA, origin=ORIGIN, **kw):
@@ -137,7 +139,7 @@ def test_rank_files_hold_the_accepted_fit_and_its_refits(small):
         assert S.Phatss.shape == (10, 7)
         assert S.curves.shape == (45, 10)
         assert S.data1.shape == (45, 2)
-        assert S.fitRevision == sw.spatialWaveFitRevision() == "SW-20"
+        assert S.fitRevision == sw.spatialWaveFitRevision() == "SW-22"
         np.testing.assert_array_equal(S.P0, r.PS[k - 1])
         assert S.AICc_best == r.RMSES[k - 1, 3]
         assert [S.npatches, S.onset_thr, S.typedecline1] == list(r.RMSES[k - 1, :3])
@@ -698,7 +700,7 @@ def test_presets_run_end_to_end(tmp_path, preset, area, changes):
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         results = sw.Run_SW_subepidemicFramework(
-            None, None, options=options, fit_settings=dict(thresholdLowPoints=1), output_dir=out, plot=False,
+            None, None, options=options, fit_settings=dict(GRID, thresholdLowPoints=1), output_dir=out, plot=False,
             verbose=False,
         )  # fmt: skip
         r = results[0]
@@ -706,14 +708,14 @@ def test_presets_run_end_to_end(tmp_path, preset, area, changes):
         assert np.all(np.isfinite(r.RMSES[:, 3])) and np.all(np.diff(r.RMSES[:, 3]) >= 0)
         horizon = 4
         outputs = sw.plotForecast_SW_subepidemicFramework(
-            None, None, horizon, 1, options=options, fit_settings=dict(thresholdLowPoints=1), output_dir=out,
+            None, None, horizon, 1, options=options, fit_settings=dict(GRID, thresholdLowPoints=1), output_dir=out,
             verbose=False,
         )  # fmt: skip
         if preset == "options_SARS":
             for model in np.unique(outputs[5][:, 0]):
                 assert outputs[5][outputs[5][:, 0] == model, 2].tolist() == [2, 1, 1, 1]
             partial = sw.plotForecast_SW_subepidemicFramework(
-                None, None, 16, 1, options=options, fit_settings=dict(thresholdLowPoints=1),
+                None, None, 16, 1, options=options, fit_settings=dict(GRID, thresholdLowPoints=1),
                 output_dir=out, plot=False, verbose=False)
             for model in np.unique(partial[3][:, 0]):
                 scores = partial[3][partial[3][:, 0] == model]
@@ -726,7 +728,7 @@ def test_presets_run_end_to_end(tmp_path, preset, area, changes):
                 assert "month" not in header
         assert outputs[0].shape[0] == r.RMSES.shape[0]
         performance = sw.plotFit_SW_subepidemicFramework(
-            None, None, options=options, fit_settings=dict(thresholdLowPoints=1), output_dir=out, verbose=False
+            None, None, options=options, fit_settings=dict(GRID, thresholdLowPoints=1), output_dir=out, verbose=False
         )
         assert performance.shape[0] == r.RMSES.shape[0]
         sw.plotRankings_SW_subepidemicFramework(None, None, options=options, output_dir=out, verbose=False)
@@ -914,7 +916,7 @@ def test_rolling_forecast_input_checks(rolling, tmp_path):
 
 def test_final_sars_snapshot_is_unscored_and_legacy_file_rejected(tmp_path):
     options = sw.options_SARS().replace(B=4, numstartpoints=2, npatches_fixed=1, topmodelsx=1)
-    settings = dict(useParallel=False, rngSeed=42)
+    settings = dict(GRID, useParallel=False, rngSeed=42)
     kwargs = dict(options=options, fit_settings=settings, output_dir=str(tmp_path), plot=False, verbose=False)
     with pytest.raises(sw.SpatialWaveError, match="SnapshotDateMismatch"):
         sw.Run_SW_subepidemicFramework(1, "02-25-2003", **kwargs)

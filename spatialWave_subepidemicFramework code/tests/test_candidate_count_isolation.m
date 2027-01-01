@@ -290,7 +290,7 @@ function installDoubles(folder)
 % regular threshold grid alone and no extra start points.
 writeDouble(folder,'options_fit_settings_sw',{
     'function U = options_fit_settings_sw()'
-    'U = struct(''thresholdLowPoints'',0,''firstThresholdStartFactor'',1,''rngSeed'',[]);'
+    'U = struct(''thresholdLowPoints'',0,''firstThresholdStartFactor'',1,''adaptiveMultiStart'',false,''adaptiveThreshold'',false,''rngSeed'',[]);'
     'end'});
 
 % Stands in for the fit of one candidate. It records the model it is given

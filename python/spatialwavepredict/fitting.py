@@ -45,9 +45,10 @@ from .search import (
     spatialWaveUnitMap,
     unique_rows_stable,
 )
-from .settings import resolve_fit_settings, spatialWaveFitSeries
+from .settings import resolve_fit_settings, spatialWaveFitSeries, spatialWaveFitRevision
 from .utils import Struct, _stage_rng, get_rng, mat2str, movmean, num2str
-from .refinement import refine_screen, write_refinement
+from .refinement import write_refinement
+from .multistart import adaptive_search
 from .weekday import spatialWaveWeekdayCurve, spatialWaveWeekdayFactors
 
 _REALMIN = np.finfo(float).tiny
@@ -678,7 +679,7 @@ def fitSpatialWaveModel(context, z0, LB, UB, isLog, starts=None, numstartpoints=
         fitInfo.success = True
         fitInfo.nActive = chosenDetail.nActive
         fitInfo.activationTime = chosenDetail.activation.time.copy()
-        if settings.adaptiveThreshold:
+        if settings.adaptiveThreshold or settings.adaptiveMultiStart:
             fitInfo.nContributing = spatialWaveStructuralDiagnostics(chosenDetail).nContributing
         fitInfo.message = "Accepted a converged local minimum with a valid trajectory."
         if nFree > 0:
@@ -730,6 +731,7 @@ def fittingModifiedLogisticFunctionPatchABC(
     datafilename1, data1, DT, epidemic_period, M, flagX, typedecline2, numstartpoints, *,
     method1, dist1, npatches_fixed, onset_fixed, smoothfactor1, calibrationperiod1,
     fit_settings=None, output_dir="./output", save=True, plot=True, verbose=True, rng=None,
+    fit_run_id=None, calibration_fingerprint=None,
 ):  # fmt: skip
     """Search over the candidate spatial wave models.
 
@@ -745,6 +747,8 @@ def fittingModifiedLogisticFunctionPatchABC(
     ``npatches_fixed`` sub-epidemics that start together. The fit of each
     threshold also starts from the solution of the previous threshold. A
     candidate without a converged, valid fit is left out and reported.
+    With adaptiveMultiStart enabled, use fresh starts at selected candidates
+    and independently verify the winner after threshold refinement.
     With adaptiveThreshold enabled, refine eligible local minima by cap
     and decline family. The original rankings and paired parameter rows are
     preserved under search.coarseRMSES and search.coarsePS. Both the summary
@@ -869,6 +873,7 @@ def fittingModifiedLogisticFunctionPatchABC(
     # <================================================================================================>
     # <==== Evaluate AICc across models with different number of subepidemics and C_thr values ========>
     # <================================================================================================>
+    spaces = {}
     for candidate_index, configuredNpatches in enumerate(npatchess):
         # The first configuration has one patch. Initialize a second map
         # once at the first multi-patch candidate, then reuse it.
@@ -896,6 +901,7 @@ def fittingModifiedLogisticFunctionPatchABC(
             starts_base = spatialWaveStartPoints(unitMap, nStarts, 0, z0, rng)
             if configuredNpatches == 1:
                 single_space = LB, UB, isLog, z0, starts_base
+        spaces[configuredNpatches] = (LB, UB, isLog, z0)
         # AICc needs more informative data points than parameters plus one
         # (getAICc). A candidate that is too large for this series is not
         # fitted. Revision SW-12: the first point is fixed at the first
@@ -979,6 +985,13 @@ def fittingModifiedLogisticFunctionPatchABC(
                     method1, dist1, activatedNpatches, flag1, 1, fval, ydata.size, onset_fixed, fvalAdjust, UB > LB
                 )[0]
 
+                # An exact Gaussian or Laplace fit can have a zero residual
+                # scale and a score of -Inf. Verify only rankable candidates,
+                # using the same finite-score rule as the fit driver.
+                if not math.isfinite(AICc):
+                    fitDiagnostics[-1][3] = 0.
+                    rejectedCandidates += 1
+                    continue
                 rankRows.append([activatedNpatches, onset_thr, typedecline1, AICc])
                 paramRows.append(np.asarray(P, dtype=float).ravel())
 
@@ -994,7 +1007,7 @@ def fittingModifiedLogisticFunctionPatchABC(
     if rejectedCandidates > 0:
         spatialWaveWarning(
             "SpatialWave:CandidatesRejected",
-            "%d of %d candidate model(s) had no converged, valid fit and were left out. "
+            "%d of %d candidate model(s) had no valid fit with a finite score and were left out. "
             "fitDiagnostics in the ABC file lists them.",
             rejectedCandidates, fitDiagnostics.shape[0],
         )  # fmt: skip
@@ -1006,7 +1019,7 @@ def fittingModifiedLogisticFunctionPatchABC(
             % (ydata.size, int(np.min(candidatesTooLarge[:, 1]))),
         )
     if not rankRows:
-        raise SpatialWaveError("SpatialWave:NoValidCandidates", "No candidate model has a converged, valid fit.")
+        raise SpatialWaveError("SpatialWave:NoValidCandidates", "No candidate model has a converged, valid fit with a finite score.")
 
     # <=============================================================================================>
     # <======================== Sort the results by AICc (lowest to highest) =======================>
@@ -1017,8 +1030,13 @@ def fittingModifiedLogisticFunctionPatchABC(
     grid_data = movmean(data, smoothfactor1) if smoothfactor1 > 1 else data
     refine_context.update(dist1=dist1, firstFitted=firstFitted, upper=float(np.cumsum(grid_data)[-1]),
                           z0=z0, LB=LB, UB=UB, isLog=isLog)
-    refined = refine_screen(RMSES, PS, fitDiagnostics, candidateFitInfo, refine_context,
-                            fitSettings, fitSpatialWaveModel)
+    regular_grid = spatialWaveThresholdGrid(data, smoothfactor1, I0, 0)
+    refined = adaptive_search(RMSES, PS, fitDiagnostics, candidateFitInfo, refine_context,
+                              fitSettings, fitSpatialWaveModel, rng, spaces, regular_grid)
+    if verbose and len(refined.multiStartDiagnostics):
+        trace = refined.multiStartDiagnostics
+        print("Adaptive multistart: %d candidates, %d improvements, independent check %s."
+              % (len(trace)-1, np.count_nonzero(trace[:, 15]), "stable" if trace[-1, 16] else "unstable"))
     if verbose and len(refined.refinementSummary):
         summary = refined.refinementSummary
         print("Adaptive threshold search: %d minima, %d probes, %d replacements."
@@ -1095,7 +1113,9 @@ def fittingModifiedLogisticFunctionPatchABC(
         dist1=dist1, method1=method1, flag1=flag1, npatches_fixed=npatches_fixed, onset_fixed=onset_fixed,
         smoothfactor1=smoothfactor1, calibrationperiod1=calibrationperiod1, typedecline2=typedecline2,
         fitSeriesInfo=fitSeriesInfo, weekday=weekday, LB=LB, UB=UB, isLog=isLog, P0=P0, patchCap=patchCap,
-        starts_base=starts_base, file=None, sensitivityFile=None, fitSettings=fitSettings, **refined,
+        starts_base=starts_base, file=None, sensitivityFile=None, fitSettings=fitSettings,
+        fitRunId=fit_run_id or "", fitRevision=spatialWaveFitRevision(),
+        calibrationFingerprint=calibration_fingerprint if calibration_fingerprint is not None else "", **refined,
     )  # fmt: skip
 
     # <=============================================================================================>
@@ -1122,7 +1142,9 @@ def fittingModifiedLogisticFunctionPatchABC(
                 npatches_fixed=npatches_fixed, onset_fixed=onset_fixed, smoothfactor1=smoothfactor1,
                 calibrationperiod1=calibrationperiod1, typedecline2=typedecline2, numstartpoints=numstartpoints,
                 M=M, DT=DT, LB=LB, UB=UB, isLog=isLog, P0=P0, z0=z0, patchCap=patchCap,
-                datafilename1=str(datafilename1), weekday=weekday, fitSettings=fitSettings, **refined,
+                datafilename1=str(datafilename1), weekday=weekday, fitSettings=fitSettings,
+                fitRunId=search.fitRunId, fitRevision=search.fitRevision,
+                calibrationFingerprint=search.calibrationFingerprint, **refined,
             ),
         )  # fmt: skip
 

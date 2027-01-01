@@ -114,7 +114,7 @@ def run_search(monkeypatch, tmp_path):
             "candidate_count_regression.txt", data, 1, np.arange(1, 13), 1, 1, families, 0,
             method1=0, dist1=1, npatches_fixed=configuredCount, onset_fixed=onsetMode, smoothfactor1=1,
             calibrationperiod1=12,
-            fit_settings=dict(thresholdLowPoints=0, firstThresholdStartFactor=1, rngSeed=None),
+            fit_settings=dict(adaptiveMultiStart=False, adaptiveThreshold=False, thresholdLowPoints=0, firstThresholdStartFactor=1, rngSeed=None),
             output_dir=str(tmp_path / "output"), save=True, plot=False, verbose=False,
         )  # fmt: skip
         import os

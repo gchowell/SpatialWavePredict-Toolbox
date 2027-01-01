@@ -150,7 +150,33 @@ typedecline2=typedecline2_INP; % 1=exponential decline in subepidemic size; 2=po
 % <================= Number of best fitting models used to generate ensemble model ===============>
 % <==============================================================================>
 
-finalRanking=loadSpatialWaveFinalRanking(strcat('./output/ABC-original-npatchesfixed-',num2str(npatches_fixed),'-onsetfixed-',num2str(onset_fixed),'-typedecline-',num2str(sum(typedecline2)),'-smoothing-',num2str(smoothfactor1),'-',cadfilename2,'-flag1-',num2str(flag1(1)),'-method-',num2str(method1),'-dist-',num2str(dist1),'-calibrationperiod-',num2str(calibrationperiod1),'.mat'));
+% SW-21. Validate the completed run before forecasting any rank. The
+% origin file supplies the calibration window, not the verification counts.
+fitFiles=spatialWaveFitRecord('files',cadfilename2,npatches_fixed,onset_fixed, ...
+    typedecline2,smoothfactor1,flag1,method1,dist1,calibrationperiod1);
+finalRanking=loadSpatialWaveFinalRanking(fitFiles.screen);
+originName=strcat(cadtemporal,'-',caddisease,'-',datatype,'-',cadregion,'-',caddate1,'.txt');
+if cumulative1, originName=['cumulative-' originName]; end
+try
+    if exist(fullfile('input',originName),'file')==2
+        origin=load(fullfile('input',originName));
+        originKey=spatialWaveFitRecord('fingerprint',origin(:,outbreakx),outbreakx,datevecfirst1, ...
+            DT,cumulative1,calibrationperiod1,cadfilename2);
+    else
+        % An archived forecast can use its own saved calibration if the
+        % origin file is unavailable. Rolling always has an origin file.
+        originKey=finalRanking.calibrationFingerprint;
+        originKey.tag=cadfilename2;
+        originKey.area=outbreakx;
+        originKey.DT=DT;
+        originKey.firstDate=datevecfirst1(:)';
+        originKey.cumulative=logical(cumulative1);
+    end
+    spatialWaveFitRecord('validate',fitFiles,finalRanking,originKey);
+catch problem
+    error('SpatialWave:IncompleteFit','Cannot forecast this run. %s',problem.message);
+end
+clear origin originKey
 % Only the selected/refitted models have finalized rank files.
 topmodels1=1:min(topmodelsx_INP,finalRanking.numModels);
 
@@ -268,6 +294,12 @@ for run_id=-1
                 'Rank %d uses its saved legacy factor. Refit to use Pearson dispersion.',rankx);
         end
 
+        % Python MAT files may store counts and time increments as integers.
+        % Keep date arithmetic and score concatenation in double precision.
+        DT=double(DT);
+        timelags=double(timelags);
+        rank1=double(rank1);
+        M=double(M);
         datevecfirst1=requestedFirstDate;
         datevecend1=requestedVerificationDate;
 

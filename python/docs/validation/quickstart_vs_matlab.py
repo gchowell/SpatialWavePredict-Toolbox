@@ -18,7 +18,7 @@ Run from the ``python`` folder (the fit takes several minutes)::
     python docs/validation/quickstart_vs_matlab.py --output ./output  # compare a fit that is already there
     python docs/validation/quickstart_vs_matlab.py --parallel
 
-The comparison is printed and written to docs/validation/quickstart_vs_matlab.txt.
+The comparison is printed and written to quickstart_vs_matlab.txt in the chosen output folder.
 
 The figure was made again with fit revision SW-15 (2026-12-10). Its values,
 below, are unchanged since revision SW-12. Before that revision the AICc of the same four models was
@@ -28,7 +28,6 @@ below, are unchanged since revision SW-12. Before that revision the AICc of the 
 import argparse
 import os
 import sys
-import warnings
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PYTHON = os.path.dirname(os.path.dirname(HERE))
@@ -63,7 +62,6 @@ def main():
     opts = sw.options()
     settings = dict(sw.options_fit_settings_sw(), useParallel=args.parallel)
     names = sw.OutputNames(opts, area, origin, args.output)
-    warnings.simplefilter("ignore", sw.SpatialWaveWarning)
     if not os.path.isfile(names.finalfit_mat()):
         sw.Run_SW_subepidemicFramework(area, origin, options=opts, fit_settings=settings, output_dir=args.output,
                                        plot=False)  # fmt: skip
@@ -97,13 +95,21 @@ def main():
     ranking = sw.loadSpatialWaveFinalRanking(names.abc_mat())
     abc = sw.load_mat(names.abc_mat())
     searchRMSES = np.asarray(abc["RMSES"], dtype=float)
-    say("2. Search: the %d best candidates of %d (Python)" % (8, searchRMSES.shape[0]))
+    say("2. Final Python search, top %d of %d candidates" % (min(8, len(searchRMSES)), len(searchRMSES)))
     say("   %-4s %-8s %-14s %-7s %s" % ("row", "active", "C_thr", "family", "AICc"))
-    for k in range(8):
+    for k in range(min(8, len(searchRMSES))):
         say("   %-4d %-8d %-14.4f %-7d %.4f" % (k + 1, searchRMSES[k, 0], searchRMSES[k, 1], searchRMSES[k, 2],
                                                  searchRMSES[k, 3]))  # fmt: skip
     say()
-    say("3. MATLAB ranking (docs/images/rankings.png) and the same model in the Python search")
+    log = np.asarray(abc["multiStartDiagnostics"], dtype=float)
+    if log.size:
+        check = log[-1]
+        say("   Independent verification at threshold %.8g, scores %.6f and %.6f, stable %d"
+            % (check[3], check[4], check[5], check[16]))
+    # The published figure predates adaptive search. Refinement can replace
+    # a threshold, so look up its original score in the retained coarse grid.
+    searchRMSES = np.asarray(abc["coarseRMSES"], dtype=float)
+    say("3. Archived MATLAB ranking (docs/images/rankings.png) compared with the original Python grid")
     say("   %-12s %-8s %-12s %-10s | %-10s %-12s %s" % ("MATLAB rank", "active", "C_thr", "AICc", "Python row",
                                                          "AICc", "agreement"))  # fmt: skip
     used = set()
@@ -124,7 +130,7 @@ def main():
             used.add(match)
             say("   %-12d %-8d %-12s %-10s | %-10d %-12.4f %s" % (k, active, thr, aicc, match + 1, searchRMSES[match, 3],
                                                                   "same to all digits shown"))  # fmt: skip
-    say("   All four MATLAB models are in the Python search with the same AICc: %s" % ("yes" if allFound else "NO"))
+    say("   All four MATLAB models are in the original Python grid with the same AICc: %s" % ("yes" if allFound else "NO"))
     say()
 
     # ------------------------------------------------------------------ independent AICc
@@ -152,16 +158,10 @@ def main():
     if inMatlab:
         say("   Ranked model 1 of the Python fit is one of the four models of the MATLAB figure.")
     else:
-        d = np.asarray(abc["fitDiagnostics"], dtype=float)
-        row = d[(np.abs(d[:, 1] - S1.onset_thr) < 1e-6) & (d[:, 2] == S1.typedecline1) & (d[:, 0] == S1.patchCap)]
-        say("   Ranked model 1 of the Python fit is NOT among the four models of the MATLAB figure.")
-        say("   It is the candidate with %d sub-epidemics, decline family %d and C_thr = %.10g;" % (S1.patchCap,
-            S1.typedecline1, S1.onset_thr))  # fmt: skip
-        say("   parameters [r p a K q] = [%s]." % " ".join("%.10g" % v for v in S1.P0[:5]))
-        if row.shape[0] == 1:
-            say("   In the search %d of its %d local runs converged and %.0f%% of them ended at this minimum%s."
-                % (row[0, 11], row[0, 10], 100 * row[0, 6], "; the Nelder-Mead polish improved it" if row[0, 9] else ""))  # fmt: skip
-        say("   MATLAB ranks 1-3 are Python ranks 2-4.")
+        say("   Python rank 1 differs from the four models in the archived MATLAB figure.")
+        say("   Active components %d, cap %d, decline family %d, threshold %.10g."
+            % (S1.npatches, S1.patchCap, S1.typedecline1, S1.onset_thr))
+        say("   Parameters [r p a K q] = [%s]." % " ".join("%.10g" % v for v in S1.P0[:5]))
     say()
 
     # ------------------------------------------------------------------ scores
@@ -173,7 +173,7 @@ def main():
         label = "baseline" if m == 0 else ("Ensemble(%d)" % (m - 100) if m > 100 else "ranked %d" % m)
         say("   %-14s %10.2f %12.1f %10.2f %12.2f" % (label, row[2], row[4], row[5], row[6]))
 
-    with open(os.path.join(HERE, "quickstart_vs_matlab.txt"), "w") as fh:
+    with open(os.path.join(args.output, "quickstart_vs_matlab.txt"), "w") as fh:
         fh.write("\n".join(lines) + "\n")
 
 

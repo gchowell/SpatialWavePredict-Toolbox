@@ -330,7 +330,7 @@ if accepted
     fitInfo.success = true;
     fitInfo.nActive = chosenDetail.nActive;
     fitInfo.activationTime = chosenDetail.activation.time;
-    if settings.adaptiveThreshold
+    if settings.adaptiveThreshold || settings.adaptiveMultiStart
         support = spatialWaveStructuralDiagnostics(chosenDetail);
         fitInfo.nContributing = support.nContributing;
     end
