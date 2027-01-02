@@ -3,6 +3,8 @@
 % <============================================================================>
 
 function [cumulative1, outbreakx, caddate1, cadregion, caddisease,datatype, DT, datevecfirst1, datevecend1, numstartpoints,topmodelsx, M,flag1,typedecline2]=options
+% Least squares with rank-specific Pearson dispersion for count draws.
+% Example forecast horizon: 4 observation intervals.
 
 % parameter values for the Spatial wave sub-epidemic framework.
 
@@ -67,7 +69,7 @@ datevecend1=[2023 01 26]; % date of the most recent data file in format [year_nu
 
 smoothfactor1=1; % The span of the moving average smoothing of the case series (smoothfactor1=1 indicates no smoothing)
 
-calibrationperiod1=10; % calibrates model using the most recent <calibrationperiod1> data points where <calibrationperiod> does not exceed the length of the time series data otherwise it will use the maximum length of the data
+calibrationperiod1=29; % calibrates model using the most recent <calibrationperiod1> data points where <calibrationperiod> does not exceed the length of the time series data otherwise it will use the maximum length of the data
 
 % <=============================================================================>
 % <=========================== Parameter estimation and bootstrapping=====================>
@@ -81,7 +83,7 @@ method1=0; % Type of estimation method. See below:
 % MLE (Neg Binomial)=4, with VAR=mean+alpha*mean^2;
 % MLE (Neg Binomial)=5, with VAR=mean+alpha*mean^d;
 
-dist1=0; % Define dist1 which is the type of error structure. See below:
+dist1=2; % Define dist1 which is the type of error structure. See below:
 
 %dist1=0; % Normal distribution to model error structure (method1=0)
 %dist1=1; % Poisson error structure (method1=0 OR method1=1)

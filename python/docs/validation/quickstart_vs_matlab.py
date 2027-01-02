@@ -59,7 +59,7 @@ def main():
     args = parser.parse_args()
 
     area, origin, horizon = 52, "05-11-2020", 30
-    opts = sw.options()
+    opts = sw.options().replace(npatches_fixed=6, dist1=0)  # archived MATLAB figures used Gaussian noise
     settings = dict(sw.options_fit_settings_sw(), useParallel=args.parallel)
     names = sw.OutputNames(opts, area, origin, args.output)
     if not os.path.isfile(names.finalfit_mat()):
@@ -74,7 +74,7 @@ def main():
         lines.append(text)
 
     say("SpatialWavePredict quick start: Python port against the MATLAB toolbox")
-    say("area %d, data to %s, shipped options (seed 1), fit revision %s" % (area, origin, sw.spatialWaveFitRevision()))
+    say("area %d, data to %s, archived Gaussian noise (seed 1), fit revision %s" % (area, origin, sw.spatialWaveFitRevision()))
     say()
 
     # ------------------------------------------------------------------ data checks

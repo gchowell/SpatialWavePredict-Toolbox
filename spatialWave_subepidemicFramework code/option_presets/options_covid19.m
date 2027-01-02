@@ -3,6 +3,8 @@
 % <============================================================================>
 
 function [cumulative1, outbreakx, caddate1, cadregion, caddisease,datatype, DT, datevecfirst1, datevecend1, numstartpoints,topmodelsx, B,flag1,typedecline2]=options
+% Least squares with rank-specific Pearson dispersion for count draws.
+% Example forecast horizon: 30 observation intervals.
 
 % parameter values for the Spatial wave sub-epidemic framework.
 
@@ -99,7 +101,7 @@ method1=0; % This integer variable indicates that parameter estimation method em
 % method1=5; MLE (Neg Binomial)=5, with VAR=mean+alpha*mean^d.
 
 
-dist1=0; % This integer variable indicates the error structure assumptions. The following error structure assumptions are available:
+dist1=2; % This integer variable indicates the error structure assumptions. The following error structure assumptions are available:
 
 % dist1=0; Normal distribution to model error structure (method1=0)
 % dist1=1; Poisson error structure (method1=0 OR method1=1)

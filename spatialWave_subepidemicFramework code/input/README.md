@@ -17,13 +17,13 @@ Each file is a header-free numeric matrix: one row per regularly spaced observat
 
 | Files | Used by |
 |---|---|
-| `cumulative-daily-coronavirus-cases-USA-<date>.txt`: 43 snapshots, April 21 – July 6, 2020 | Quick start (`05-11-2020`), rolling-origin example (`04-27-2020`, `05-11-2020`, `05-25-2020`), presets `options_covid19.m`, `options_sw.m`, `options_tutorial.m` |
+| `cumulative-daily-coronavirus-cases-USA-<date>.txt`: 43 snapshots, April 21 – July 6, 2020 | Quick start (`05-11-2020`), rolling-origin example (`04-27-2020`, `05-11-2020`, `05-25-2020`), presets `options_usa6.m`, `options_covid19.m`, `options_sw.m`, `options_tutorial.m` |
 | `cumulative-daily-coronavirus-cases-USA-05-31-2021.txt` | Verification file for all U.S. COVID-19 examples |
 | `cumulative-daily-coronavirus-cases-World13-05-31-2021.txt` | Additional example (13 world regions) |
 | `cumulative-daily-FMD-cases-England-04-18-2001.txt`, `...-06-20-2001.txt` | Preset `options_fmd.m` (foot-and-mouth disease, England 2001) |
 | `daily-SARS-cases-Singapore-04-21-2003.txt`, `...-05-05-2003.txt` | Both SARS presets. The April 21 file contains the first 56 rows of the 70-row May 5 series. The historical February 25 filename contains all 70 rows and uses the first observation as its label. |
-| `cumulative-weekly-monkeypox-cases-USA-<date>.txt`: historical files and calendar-aligned copies | Preset `options_mpx.m` (`11-10-2022`, verified against `01-26-2023`) |
-| `cumulative-yearly-monkeypox-cases-USA-11-16-2049.txt`, `...-07-20-2079.txt` | Preset `options_yearly.m`. These are the weekly mpox files relabeled to demonstrate `DT = 365`; the dates are placeholders. |
+| `cumulative-weekly-monkeypox-cases-USA-<date>.txt`: historical files and calendar-aligned copies | Preset `options_mpx.m` (`11-10-2022`, verified against `01-26-2023`) and presets `options_mpox.m` and `options_mpx2.m` (`11-15-2022`, verified against `06-13-2023`) |
+| `cumulative-yearly-monkeypox-cases-USA-07-20-2049.txt`, `...-07-20-2079.txt` | Preset `options_yearly.m`. These are the weekly mpox files relabeled to demonstrate `DT = 365`; the dates are placeholders. |
 | `yearly-HIV-cases-World_Regions-01-01-2019.txt` | Additional example |
 
 The single-column weekly mpox presets use the same numeric observations as the historical November 16 and July 20 files. With May 10, 2022 as the first weekly observation, their final rows are November 15, 2022 and June 13, 2023. The files with those endpoint dates preserve the original row order and counts.

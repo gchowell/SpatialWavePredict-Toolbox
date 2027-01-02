@@ -87,7 +87,8 @@ def options_fit_settings_sw():
     Returns a dict; each key replaces the default of the same name in
     :func:`spatialWaveFitSettings`. As in the MATLAB file that ships with the
     toolbox, ``weekdayAdjustment`` is off and ``modelErrorIntervals`` is on.
-    The MATLAB file also switches ``useParallel`` on; here it is off, because
+    The examples export the threshold profile when available. MATLAB uses
+    parallelism when licensed. Here it is off, because
     a Python process pool needs the calling script to be importable (see the
     README). Pass ``fit_settings=dict(useParallel=True)`` to switch it on.
     """
@@ -95,6 +96,7 @@ def options_fit_settings_sw():
     U.useParallel = False
     U.weekdayAdjustment = False
     U.modelErrorIntervals = True
+    U.plotThresholdSensitivity = True
     return U
 
 
@@ -225,7 +227,7 @@ def spatialWaveFitSettings(overrides=None):
       at most ``refineMaxRounds`` (10) rounds of midpoint probes. Tolerances
       ``refineAICcTol`` (0.01) and ``refineOnsetTol`` (0.1) apply to the
       ranking score and last activation time, respectively.
-      ``plotThresholdSensitivity`` False: optionally save the best local profile.
+      ``plotThresholdSensitivity`` False in the core, True in shipped examples: save the best local profile.
       ``checkPatchLimit`` True: replay selected fits and profile trials with
       one extra component to detect an onset delayed by the calibration cap.
 

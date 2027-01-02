@@ -32,7 +32,8 @@ def test_built_in_defaults_and_shipped_settings():
     # with nothing passed, the settings of options_fit_settings_sw apply, as the shipped MATLAB file does
     shipped = sw.spatialWaveFitSettings()
     assert shipped.modelErrorIntervals and not shipped.weekdayAdjustment and not shipped.useParallel
-    assert sw.options_fit_settings_sw() == dict(useParallel=False, weekdayAdjustment=False, modelErrorIntervals=True)
+    assert sw.options_fit_settings_sw() == dict(useParallel=False, weekdayAdjustment=False, modelErrorIntervals=True,
+                                                plotThresholdSensitivity=True)
     assert sw.options_fit_settings_sw_example() == {}
     assert sw.spatialWaveFitRevision() == "SW-23"
 
@@ -127,8 +128,8 @@ def test_quick_start_options():
     assert (o.cumulative1, o.outbreakx, o.caddate1, o.cadregion, o.caddisease, o.datatype) == (
         1, 52, "05-11-2020", "USA", "coronavirus", "cases")  # fmt: skip
     assert (o.DT, o.datevecfirst1, o.datevecend1) == (1, [2020, 2, 27], [2021, 5, 31])
-    assert (o.smoothfactor1, o.calibrationperiod1, o.method1, o.dist1) == (7, 90, 0, 0)
-    assert (o.numstartpoints, o.B, o.npatches_fixed, o.topmodelsx, o.flag1, o.onset_fixed) == (20, 300, 6, 4, 1, 0)
+    assert (o.smoothfactor1, o.calibrationperiod1, o.method1, o.dist1) == (7, 90, 0, 2)
+    assert (o.numstartpoints, o.B, o.npatches_fixed, o.topmodelsx, o.flag1, o.onset_fixed) == (20, 300, 12, 4, 1, 0)
     assert o.typedecline2 == [1, 2] and o.cadtemporal == "daily"
     f = sw.options_forecast()
     assert (f.getperformance, f.deletetempfiles, f.forecastingperiod, f.weight_type1) == (1, 0, 30, 1)
@@ -335,3 +336,35 @@ def test_empirical_dispersion_by_rank():
     assert short.poissonFallback and short.factor1 == 1 and np.isnan(short.phi)
     legacy = _bootstrap_dispersion(np.arange(1, 9), np.arange(1, 9), 0, "legacy")
     assert legacy.factor1 == pytest.approx(7 / 6)
+
+
+@pytest.mark.parametrize("name,rows,horizon,method,noise", [
+    ("usa", 75, 30, 0, 2), ("usa6", 75, 30, 0, 2), ("tutorial", 75, 30, 0, 2), ("sars", 56, 14, 1, 1),
+    ("fmd", 58, 14, 4, 4), ("mpox", 28, 4, 0, 2), ("mpx", 29, 4, 0, 2),
+    ("yearly", 28, 4, 0, 2),
+])
+def test_example_observed_horizons(input_dir, name, rows, horizon, method, noise):
+    from spatialwavepredict.io import load_area_series, snapshot_rows
+
+    o, f, overrides = sw.example_options(name)
+    s = sw.spatialWaveFitSettings(overrides)
+    assert (o.method1, o.dist1, o.B, f.forecastingperiod, f.getperformance) == (method, noise, 300, horizon, 1)
+    assert s.plotThresholdSensitivity and s.adaptiveThreshold and s.adaptiveMultiStart and s.checkPatchLimit
+    assert s.modelErrorIntervals and s.countLikelihoodOnRawData and s.dispersionMethod == "pearson"
+    assert not s.weekdayAdjustment and s.rngSeed == 1
+    assert o.calibrationperiod1 >= rows
+    base = (o.cumulative1, o.cadtemporal, o.caddisease, o.datatype, o.cadregion)
+    y, _ = load_area_series(data_file_name(*base, o.caddate1), o.outbreakx, o.cumulative1, input_dir)
+    stamp = sw.datestr(sw.datenum(o.datevecend1))
+    truth, _ = load_area_series(data_file_name(*base, stamp), o.outbreakx, o.cumulative1, input_dir)
+    assert snapshot_rows(o.datevecfirst1, o.DT, o.caddate1, len(y)) == rows
+    snapshot_rows(o.datevecfirst1, o.DT, stamp, len(truth), publication=True)
+    np.testing.assert_array_equal(y, truth[:rows])
+    assert len(truth) >= rows + horizon
+    assert np.isfinite(truth[:rows + horizon]).all()
+    assert np.all(truth[:rows + horizon] >= 0)
+    if name == "usa":
+        assert sw.example_options("usa6")[0] == o.replace(npatches_fixed=6)
+        baseline = np.mean(y[-7:])
+        assert round(baseline, 2) == 23802.14
+        assert round(np.mean(np.abs(truth[rows:rows+horizon] - baseline)), 2) == 2956.69

@@ -82,10 +82,10 @@ class Options:
     smoothfactor1: int = 7
     calibrationperiod1: int = 90
     method1: int = 0
-    dist1: int = 0
+    dist1: int = 2
     numstartpoints: int = 20
     B: int = 300
-    npatches_fixed: int = 6
+    npatches_fixed: int = 12
     topmodelsx: int = 4
     flag1: int = GLM
     onset_fixed: int = 0
@@ -198,8 +198,8 @@ def resolve_options(options_=None, default=None):
 def options():
     """``options.m``: U.S. daily COVID-19 cases to 05-11-2020 (column 52).
 
-    Least squares with normal errors (method1 = 0, dist1 = 0), generalized
-    logistic sub-epidemics, waves of 6 sub-epidemics with exponential and
+    Least squares with Pearson-scaled count draws (method1 = 0, dist1 = 2), generalized
+    logistic sub-epidemics, waves of up to 12 sub-epidemics with exponential and
     power-law decline of their sizes, 7-day moving average, calibration
     period 90, 20 start points, 4 top models, B = 300. The settings of the
     README figures.
@@ -220,8 +220,7 @@ def options_Rt_sw():
 # <============================================================================>
 # <============================== option_presets/ =============================>
 # <============================================================================>
-# Earlier configuration files, kept for reference. Check the settings against
-# options() before use.
+# Bundled examples. example_options pairs each with its forecast horizon.
 
 
 def options_covid19():
@@ -244,7 +243,7 @@ def options_SARS():
     return Options(
         cumulative1=0, outbreakx=1, caddate1="04-21-2003", cadregion="Singapore", caddisease="SARS",
         datatype="cases", DT=1, datevecfirst1=[2003, 2, 25], datevecend1=[2003, 5, 5], smoothfactor1=1,
-        calibrationperiod1=70, method1=0, dist1=0, numstartpoints=20, B=300, npatches_fixed=2, topmodelsx=2,
+        calibrationperiod1=56, method1=1, dist1=1, numstartpoints=20, B=300, npatches_fixed=2, topmodelsx=2,
         flag1=GLM, onset_fixed=0, typedecline2=[2],
     )  # fmt: skip
 
@@ -259,8 +258,8 @@ def options_fmd():
     """``option_presets/options_fmd.m``: foot-and-mouth disease, England 2001 (daily, cumulative file)."""
     return Options(
         cumulative1=1, outbreakx=1, caddate1="04-18-2001", cadregion="England", caddisease="FMD", datatype="cases",
-        DT=1, datevecfirst1=[2001, 2, 20], datevecend1=[2001, 6, 20], smoothfactor1=1, calibrationperiod1=30,
-        method1=0, dist1=0, numstartpoints=10, B=300, npatches_fixed=4, topmodelsx=4, flag1=GLM, onset_fixed=0,
+        DT=1, datevecfirst1=[2001, 2, 20], datevecend1=[2001, 6, 20], smoothfactor1=1, calibrationperiod1=58,
+        method1=4, dist1=4, numstartpoints=10, B=300, npatches_fixed=4, topmodelsx=4, flag1=GLM, onset_fixed=0,
         typedecline2=[2],
     )  # fmt: skip
 
@@ -270,7 +269,7 @@ def options_mpx():
     return Options(
         cumulative1=1, outbreakx=7, caddate1="11-10-2022", cadregion="USA", caddisease="monkeypox",
         datatype="cases", DT=7, datevecfirst1=[2022, 4, 28], datevecend1=[2023, 1, 26], smoothfactor1=1,
-        calibrationperiod1=10, method1=0, dist1=0, numstartpoints=10, B=300, npatches_fixed=3, topmodelsx=2,
+        calibrationperiod1=29, method1=0, dist1=2, numstartpoints=10, B=300, npatches_fixed=3, topmodelsx=2,
         flag1=GLM, onset_fixed=0, typedecline2=[1, 2],
     )  # fmt: skip
 
@@ -280,7 +279,7 @@ def options_mpox():
     return Options(
         cumulative1=1, outbreakx=1, caddate1="11-15-2022", cadregion="USA", caddisease="monkeypox",
         datatype="cases", DT=7, datevecfirst1=[2022, 5, 10], datevecend1=[2023, 6, 13], smoothfactor1=1,
-        calibrationperiod1=12, method1=0, dist1=0, numstartpoints=10, B=300, npatches_fixed=4, topmodelsx=2,
+        calibrationperiod1=28, method1=0, dist1=2, numstartpoints=10, B=300, npatches_fixed=4, topmodelsx=2,
         flag1=GLM, onset_fixed=0, typedecline2=[1, 2],
     )  # fmt: skip
 
@@ -295,7 +294,7 @@ def options_yearly():
     return Options(
         cumulative1=1, outbreakx=1, caddate1="07-20-2049", cadregion="USA", caddisease="monkeypox",
         datatype="cases", DT=365, datevecfirst1=[2022, 7, 20], datevecend1=[2079, 7, 20], smoothfactor1=1,
-        calibrationperiod1=10, method1=0, dist1=0, numstartpoints=10, B=300, npatches_fixed=3, topmodelsx=4,
+        calibrationperiod1=28, method1=0, dist1=2, numstartpoints=10, B=300, npatches_fixed=3, topmodelsx=4,
         flag1=GLM, onset_fixed=0, typedecline2=[2],
     )  # fmt: skip
 
@@ -303,3 +302,23 @@ def options_yearly():
 def options_forecast_sw():
     """``option_presets/options_forecast_sw.m``: horizon 30, scored, equal weights."""
     return ForecastOptions(getperformance=1, deletetempfiles=0, forecastingperiod=30, weight_type1=-1)
+
+
+def example_options(name="usa"):
+    """Return matched fit, forecast and advanced settings for a bundled example.
+
+    Use the same settings in the fit and every report. Forecast horizons count
+    observations, including for the weekly and synthetic annual examples.
+    """
+    from .settings import options_fit_settings_sw
+
+    presets = {
+        "usa": (options, 30), "usa6": (lambda: options().replace(npatches_fixed=6), 30),
+        "tutorial": (options_tutorial, 30),
+        "sars": (options_SARS, 14), "fmd": (options_fmd, 14),
+        "mpox": (options_mpox, 4), "mpx": (options_mpx, 4), "yearly": (options_yearly, 4),
+    }
+    if name not in presets:
+        raise ValueError("Expected one of " + ", ".join(presets))
+    preset, horizon = presets[name]
+    return preset(), options_forecast().replace(forecastingperiod=horizon), options_fit_settings_sw()

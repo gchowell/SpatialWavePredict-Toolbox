@@ -486,6 +486,9 @@ def plotRankings_SW_subepidemicFramework(
 
         rows, cols = spatialWavePanelGrid(len(topmodels1))
         fig = plt.figure(100, figsize=(7.5 * cols, 4.5 * rows))
+        # Match the reporting scale of the accepted total on weekday-adjusted fits.
+        weekday = spatialWaveWeekdayFactors(data, _load_rank(names, 1).fitSettings)
+        factors = spatialWaveWeekdayCurve(weekday, len(data))
         for rank in topmodels1:
             ax = fig.add_subplot(rows, cols, rank)
             npatches = int(RMSES[rank - 1, 0])
@@ -495,6 +498,8 @@ def plotRankings_SW_subepidemicFramework(
             # without the one-case seeds of the sub-epidemics that start later.
             acceptedFit = finalRanking.fits[rank - 1]
             _, patchIncidence = spatialWaveIncidence(acceptedFit.componentCurves, acceptedFit.onsetFixed)
+            if factors is not None:
+                patchIncidence = patchIncidence * factors[:, None]
             for j in range(min(patchIncidence.shape[1], 35)):
                 ax.plot(timevect, patchIncidence[:, j], COMPONENT_COLORS[j % 7] + "-", linewidth=2)
             ax.plot(timevect, data, "bo", markerfacecolor="none", markeredgewidth=1.5, markersize=7)

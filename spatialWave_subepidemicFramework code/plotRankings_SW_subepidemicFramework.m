@@ -191,6 +191,9 @@ for run_id=-1
 
 
     figure(100)
+    % Compare each component with its accepted total on the reporting scale.
+    saved=load([fitFiles.prefix '1.mat'],'fitSettings');
+    factors=spatialWaveWeekdayCurve(spatialWaveWeekdayFactors(data,saved.fitSettings),numel(data));
 
     color1=['r-';'b-';'g-';'m-';'c-';'k-';'y-';'r-';'b-';'g-';'m-';'c-';'k-';'y-';'r-';'b-';'g-';'m-';'c-';'k-';'y-';'r-';'b-';'g-';'m-';'c-';'k-';'y-';'r-';'b-';'g-';'m-';'c-';'k-';'y-';];
 
@@ -260,6 +263,7 @@ for run_id=-1
         % Revision SW-1: incidence without the one-case seeds of the
         % sub-epidemics that start later (spatialWaveIncidence.m).
         [~,patchIncidence]=spatialWaveIncidence(x,acceptedFit.onsetFixed);
+        if ~isempty(factors), patchIncidence=bsxfun(@times,patchIncidence,factors); end
 
         for j=1:min(size(x,2),size(color1,1))
             

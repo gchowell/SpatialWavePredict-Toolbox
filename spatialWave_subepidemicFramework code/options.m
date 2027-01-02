@@ -81,10 +81,11 @@ method1 = 0;              % Parameter estimation method:
                           % 5 = MLE Negative Binomial (VAR = mean + alpha * mean^d)
                           % 6 = SAD (Laplace distribution).
 
-dist1 = 0;                % Error structure assumption:
+dist1 = 2;                % Rank-specific Pearson dispersion for bootstrap and forecast counts.
+                          % The fit itself still uses least squares. Use 0 for the earlier example.
                           % 0 = Normal distribution (method1 = 0)
                           % 1 = Poisson error structure (method1 = 0, 1, 2 or 6)
-                          % 2 = Negative Binomial (VAR = factor1 * mean)
+                          % 2 = Empirical negative binomial (VAR = factor1 * mean, Poisson fallback)
                           % 3 = MLE Negative Binomial (VAR = mean + alpha * mean)
                           % 4 = MLE Negative Binomial (VAR = mean + alpha * mean^2)
                           % 5 = MLE Negative Binomial (VAR = mean + alpha * mean^d)
@@ -104,7 +105,8 @@ B = 300;                  % Number of bootstrap realizations for uncertainty cha
 % <============================================================================>
 % Configuration for sub-epidemic wave models.
 
-npatches_fixed = 6;       % Maximum number of sub-epidemics considered in the model fit.
+npatches_fixed = 12;      % Upper limit, not the number required to activate.
+                          % Compare runSpatialWaveExample('usa6') for the smaller limit.
 
 topmodelsx = 4;           % Number of best-fitting models (based on AICc) used to generate ensemble models:
                           % If npatches_fixed=1, topmodelsx is set to 1.

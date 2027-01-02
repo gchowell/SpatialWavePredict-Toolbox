@@ -13,7 +13,8 @@ deletetempfiles = 0; % Boolean variable to determine whether temporary forecast 
                      % 1 = Delete "Forecast..mat" files from the output folder after use.
                      % 0 = Retain "Forecast..mat" files for further analysis.
 
-forecastingperiod = 30; % Integer variable specifying the forecast horizon:
+forecastingperiod = 30; % Days for the U.S. quick start. runSpatialWaveExample
+                        % supplies a separate horizon for each named preset.
                         % Number of time units to predict ahead.
 
 % <==============================================================================>

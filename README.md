@@ -6,7 +6,7 @@ The toolbox ranks fitted models by the corrected Akaike information criterion (A
 
 **Version 2.3.1+sw23** (fit revision `SW-23`, unreleased). MATLAB and Python now archive each experiment and check that every report uses one complete fit. Refit older models before forecasting. See the [changelog](CHANGELOG.md).
 
-[Quick start](#quick-start) · [One-subepidemic validation](#one-subepidemic-validation) · [Use your own data](#use-your-own-data) · [Model and settings](#model-and-settings) · [Adaptive thresholds](docs/adaptive-threshold.md) · [Evaluate forecasts](#evaluate-forecasts-across-dates) · [Parameter identifiability](#parameter-identifiability) · [Reproduction number](#effective-reproduction-number) · [Output files](#output-files) · [Python version](#python-version) · [Citation](#citation)
+[Quick start](#quick-start) · [Other examples](#bundled-examples) · [Figures](#example-figures) · [One-subepidemic validation](#one-subepidemic-validation) · [Use your own data](#use-your-own-data) · [Model and settings](#model-and-settings) · [Adaptive thresholds](docs/adaptive-threshold.md) · [Evaluate forecasts](#evaluate-forecasts-across-dates) · [Parameter identifiability](#parameter-identifiability) · [Reproduction number](#effective-reproduction-number) · [Output files](#output-files) · [Python version](#python-version) · [Citation](#citation)
 
 ## Quick start
 
@@ -38,10 +38,11 @@ The first result should be the `options.m` in the current folder. Other toolboxe
 | Statistics and Machine Learning Toolbox | Sampling for the bootstrap and forecast distributions |
 | Parallel Computing Toolbox (optional) | Parallel candidate fits and bootstrap refits |
 
-The shipped settings request a parallel pool. For a serial run, edit the existing [options_fit_settings_sw.m][overrides] and set `U.useParallel = false;`. The full fitting workflow requires MATLAB. To check the installation before running a full fit, run the self-check from the code directory. It checks the simulator, scoring and diagnostics and fits a small example.
+The examples use parallel fitting when MATLAB detects an installed and licensed Parallel Computing Toolbox. For a serial run, edit the existing [options_fit_settings_sw.m][overrides] and set `U.useParallel = false;`. The full fitting workflow requires MATLAB. To check the installation before running a full fit, run the self-check from the code directory. It checks the simulator, scoring and diagnostics and fits a small example.
 
 ```matlab
 addpath(fullfile(pwd,'tests'))
+testSpatialWaveExamples();     % check all eight configurations and their targets without fitting
 spatialWaveSelfCheck();
 spatialWaveEnsembleCheck();   % ensemble weights, weighted quantiles and scores
 ```
@@ -80,25 +81,43 @@ testBenchmarkPointScores    % the files in docs/point-benchmark
 
 ### 2. Fit, inspect and forecast
 
-The active configuration already points to the U.S. example. Run the following commands in order. The first command performs the model search and bootstrap. The remaining commands read the saved fit.
+From the MATLAB code directory, run the U.S. example in a fresh session. The plots use numbered figure windows. This command fits the models, checks the completed fit, exports figures and scores the next 30 days.
+
+```matlab
+E = runSpatialWaveExample();
+disp(E.figureDir)
+disp(E.forecastDir)
+```
+
+The [active options][options] fit generalized logistic curves by least squares to a seven-day moving average. The bootstrap and forecast use **count noise estimated separately for each rank** (`method1 = 0`, `dist1 = 2`). Pearson dispersion is estimated against the reported counts. When the estimate is undefined or no larger than one, the toolbox uses Poisson draws. Reported counts also supply the forecast targets.
+
+The calibration window allows 90 days. All 75 observations from February 27 through May 11 enter this example. The search compares an individual component with waves of up to **12 components** under exponential and power-law decline. Only components whose onset is reached become active. The initial budget is 20 random starts. Selected candidates get 60 fresh starts, followed by local threshold refinement and an independent check of the winner. Up to four accepted models receive 300 bootstrap refits each, using seed 1.
+
+The MATLAB and Python examples use the same settings. The figures below come from the Python implementation of SW-23. Optimizers and random streams differ between languages.
+
+![U.S. fit with bootstrap parameter distributions, overlapping components and residuals.](python/docs/images/sw23-python/model_fit.png)
+
+*Rank 1 in the Python example.* Four components were active during calibration. The top panels show the bootstrap distributions for growth, initial capacity and size decline. Read the residuals alongside the identifiability and activation reports in the run archive.
+
+<details>
+<summary>Run the MATLAB drivers individually</summary>
+
+Use these commands instead of the wrapper if you need each intermediate result.
 
 ```matlab
 area = 52;
 origin = '05-11-2020';
 horizon = 30;
-weightType = 1;    % Akaike weights
-
-Run_SW_subepidemicFramework(area, origin);
+weightType = 1;
+fit = Run_SW_subepidemicFramework(area, origin);
+assert(fit.success, 'Fit failed. Check fit.reason.');
 plotRankings_SW_subepidemicFramework(area, origin);
 plotFit_SW_subepidemicFramework(area, origin);
-[~, ~, ~, scores] = plotForecast_SW_subepidemicFramework(area, origin, horizon, weightType);
+[~,~,~,scores,~,~,~,issue] = plotForecast_SW_subepidemicFramework(area, origin, horizon, weightType);
+assert(strcmp(fit.runId, issue.fitRunId))
 ```
 
-**What this run fits.** The shipped [options.m][options] uses a seven-day moving average, least squares with normal errors, 20 initial random starts, 60 fresh starts per additional search and 300 bootstrap realizations per selected model. Its calibration window is capped at 90 observations. The example snapshot contains 75 daily observations, starting February 27, so all 75 enter calibration. The search allows up to **six** sub-epidemics, considers **both** exponential and power-law size decline, and selects up to four models for refitting. Run the fit first: the plotting workflow needs the final ranking and its matching rank files.
-
-![Top-ranked model showing bootstrap parameter distributions, fitted case counts, the overlapping sub-epidemics and residuals over time.](docs/images/model_fit.png)
-
-*Fit diagnostics for the top-ranked model.* The upper panels show the bootstrap distributions of the growth coefficient ($r$), growth exponent ($p$), initial carrying capacity ($K$) and decline parameter ($q$). Below, the colored component curves show how successive sub-epidemics overlap. The residuals fluctuate more widely late in the calibration period.
+</details>
 
 ### 3. Read the forecast
 
@@ -106,18 +125,61 @@ The forecast plot shows predicted incidence, its 95% prediction interval and the
 
 ```matlab
 names = {'Model','Horizon','MAE','MSE','Coverage95Pct','WIS','RelativeWIS'};
-disp(array2table(scores(scores(:,2) == horizon,:), 'VariableNames', names))
+disp(array2table(E.fullHorizon, 'VariableNames', names))
 ```
 
 Model `0` is the flat baseline, model `1` is the best AICc-ranked refit, and model `102` is the ensemble of the first two ranks. A relative weighted interval score (WIS) below 1 means the model beat the baseline over those 30 observations. MAE and MSE are the mean absolute and mean squared errors.
 
 **Check your dates and column selection.** The final seven daily increments in the May 11 snapshot total 166,615 cases in column 52. The flat baseline therefore predicts **23,802.14 cases per day**. Against the 30 observations from May 12 through June 10 in the verification file, its MAE is **2,956.69 cases per day**. These two values can be checked directly from the data, independently of the optimizer and bootstrap. To see *when* a ranked forecast missed, compare `data`, `median`, `LB` and `UB` after May 11 in its [dated trajectory file](#output-files).
 
-![Four ranked forecasts of U.S. cases. The vertical line marks May 11, gray bands show 95% prediction intervals, and red circles show subsequent observations.](docs/images/ensembles.png)
+![Four ranked forecasts from the SW-23 Python run, with observed counts and 95% prediction intervals.](python/docs/images/sw23-python/ensembles.png)
 
-*How to read the panels.* Each panel shows one ranked model. Black circles are calibration observations. To the right of the vertical line, red circles show the subsequent observations and the gray band is the 95% prediction interval. During this example, the fourth-ranked model projected a steeper decline than the first. The forecast function shows ensemble predictions separately in MATLAB figure 500. [More example figures](#example-figures)
+*Individual forecasts.* Black circles show calibration data. Red circles show the subsequent daily counts. The gray bands show 95% prediction intervals. The separate [ensemble forecasts](python/docs/images/sw23-python/ensemble_forecasts.png) combine two, three or four ranks with Akaike weights.
 
-For a smaller model search on the same data, set `npatches_fixed = 3;` and `typedecline2 = [1];` in `options.m` before fitting. SW-9 gives the resulting tables a different filename from the six-component run.
+### Why allow 12 components?
+
+In a matched run with a limit of six, the first three ranked models reached the limit. At the fitted parameters, rank 1 would have activated a seventh component about 27 days before the end of calibration. In all 300 simulations for that rank, another component started as soon as the limit was lifted for forecasting. Rank 1 received 99.79% of the four-model ensemble weight. A high weight can therefore carry a calibration constraint into the forecast.
+
+With a limit of 12, the selected fits had four, eight, four and twelve active components. The check found no delayed activation at their fitted parameters. The extra capacity allows the threshold to determine how many components enter calibration. Use the same diagnostic for each new dataset.
+
+![Matched four-model ensemble forecasts under the two component limits.](python/docs/images/sw23-python/component_limits.png)
+
+| Forecast | MAE, cases/day | Weighted interval score (WIS) | WIS / baseline | Days inside 95% interval |
+| --- | ---: | ---: | ---: | ---: |
+| Seven-day mean baseline | 2,956.69 | 3,463.47 | 1.00 | 30/30 |
+| Four-model ensemble, limit 6 | 14,669.54 | 13,400.36 | 3.87 | 3/30 |
+| Four-model ensemble, limit 12 | 2,086.83 | 1,318.37 | 0.38 | 29/30 |
+
+Lower MAE and WIS indicate better forecasts on these targets. **The limit still affected some simulations.** With a limit of 12, a new component started immediately after the cutoff in 195 of 300 draws for rank 4, which carried 16.1% of the ensemble weight. Ranks 1–3 had no immediate activations. Check both the fitted parameters and the [activation counts and weights](python/docs/images/sw23-python/component_limit_activations.csv).
+
+Both runs used the same revised data, seed, search budgets, count noise, horizon and weighting rule. The six-component run isolates the effect of the limit. The former Gaussian default used a different noise model. This comparison covers a single forecast origin. Use [rolling evaluation](#evaluate-forecasts-across-dates) before drawing conclusions about comparative skill. [Scores for all models](python/docs/images/sw23-python/component_limit_scores.csv) · [Dated predictions](python/docs/images/sw23-python/component_limit_targets.csv) · [Reproduction instructions](python/docs/images/sw23-python/README.md)
+
+### Bundled examples
+
+Use `runSpatialWaveExample('sars','check')` for a data and settings check. Omit `'check'` to fit and score the example. Named alternatives have separate working folders and leave the active options files in place. The [preset guide][presets] lists the files and aliases.
+
+| Name | Series | Calibration observations used | Horizon | Fit and noise |
+| --- | --- | ---: | --- | --- |
+| `usa` | U.S. COVID-19, active defaults | 75 | 30 days | Smoothed least squares, Pearson dispersion, limit 12 |
+| `usa6` | Same U.S. data | 75 | 30 days | Matched sensitivity run, limit 6 |
+| `tutorial` | Same U.S. data | 75 | 30 days | Smaller search, limit 3 and power-law decline |
+| `sars` | Singapore SARS | 56 | 14 days | Poisson likelihood on incident counts |
+| `fmd` | England foot-and-mouth disease | 58 | 14 days | Negative binomial likelihood with quadratic variance |
+| `mpox` | U.S. weekly mpox, column 1 | 28 | 4 weeks | Least squares, Pearson dispersion |
+| `mpx` | U.S. weekly mpox, column 7 | 24 of 29 | 4 weeks | Same noise rule, five leading zeros removed |
+| `yearly` | Synthetic calendar example | 28 | 4 annual steps | Weekly counts relabeled to test annual dates |
+
+**Other features to try.** To explore day-of-week reporting, set `smoothfactor1 = 1` in [options.m][options] and `U.weekdayAdjustment = true` in [options_fit_settings_sw.m][overrides] for the daily U.S. example, then refit. Compare forecast scores using the same target dates. Restore the shipped values before running the other examples. The smoothed and weekday-adjusted fits use different responses, so comparing their AICc values is inappropriate.
+
+To compare ensemble rules on the **same U.S. fit**, run the following from the MATLAB code directory after the active example. Each forecast gets a separate archive. Equal weights use −1, Akaike weights use 1, inverse calibration WIS uses 2 and softmax calibration WIS uses 3. These runs keep the test outcomes out of the weights.
+
+```matlab
+for rule = [-1 1 2 3]
+    [~,~,~,S,~,~,~,issue] = plotForecast_SW_subepidemicFramework(52,'05-11-2020',30,rule);
+    disp([rule, S(S(:,1)==104 & S(:,2)==30,[3 5 6 7])])  % rule, MAE, coverage, WIS, relative WIS
+    disp(issue.forecast)
+end
+```
 
 <a id="input-data"></a>
 
@@ -157,7 +219,7 @@ The components share the growth coefficient $r$ and early-growth exponent $p$. T
 | --- | --- |
 | [options.m][options] | Dataset and dates, smoothing, calibration window, growth model, decline family, estimation method, search start points, bootstrap size and number of ranked models |
 | [options_forecast.m][forecast-options] | Horizon, ensemble weights, scoring and retention of intermediate forecast files |
-| [options_fit_settings_sw.m][overrides] | Overrides for fitting and reporting. This file ships with `useParallel = true`, `weekdayAdjustment = false` and `modelErrorIntervals = true`. Inspect the effective settings with `spatialWaveFitSettings()`. |
+| [options_fit_settings_sw.m][overrides] | Overrides for fitting and reporting. The examples enable threshold PNGs and rolling model-error intervals. Weekday adjustment is off. MATLAB checks parallel toolbox availability. Inspect the effective settings with `spatialWaveFitSettings()`. |
 | [options_Rt_sw.m][rt-options] | Generation-interval distribution, mean, variance and minimum coverage for the reproduction-number calculation |
 
 **Candidate models.** Choose one growth function with `flag1` — `0` generalized growth, `1` generalized logistic, `2` generalized Richards, `3` logistic, `4` Richards or `5` Gompertz. Generalized growth has no carrying-capacity term. Set `onset_fixed = 0` for threshold-triggered onset or `1` for simultaneous onset. Use `typedecline2 = [1]`, `[2]` or `[1 2]` for exponential decline, power-law decline or both. The number of components active during calibration can be smaller than `npatches_fixed`. Eligible wave models can activate up to ten additional components in the forecast.
@@ -188,7 +250,7 @@ For `method1 = 2`, use `penalized_pearson_chi2-topRanked-*.csv`. The score is `t
 
 ### Adaptive onset thresholds
 
-The SW-22 defaults apply to both languages. In MATLAB, edit the existing assignments in [options_fit_settings_sw.m][overrides]. In Python, pass a `fit_settings` dictionary to the runner.
+Both languages use the adaptive search introduced in SW-22. In MATLAB, edit the existing assignments in [options_fit_settings_sw.m][overrides]. In Python, pass a `fit_settings` dictionary to the runner.
 
 | Setting | Default | What it controls |
 | --- | ---: | --- |
@@ -203,7 +265,7 @@ The additional searches cover threshold zero, the first retained positive thresh
 
 **Checking the winner.** The last row of `multiStartDiagnostics` in the ABC file records a fresh search at the final threshold. A zero in the `stable` column triggers `SpatialWave:UnstableOptimization`. Review the two scores, onset times, counts and limit diagnostics before interpreting the inferred wave. The best valid fit is kept. Agreement at a single threshold does not establish that the overall optimum is unique or will forecast well.
 
-To run the original grid, set both `adaptiveMultiStart` and `adaptiveThreshold` to false. Keep the calibration period and seed fixed for comparisons and use separate output folders. Set `plotThresholdSensitivity` to true to export the refinement figure.
+To run the original grid, set both `adaptiveMultiStart` and `adaptiveThreshold` to false. Keep the calibration period and seed fixed for comparisons and use separate output folders. The example settings export a sensitivity PNG whenever the fit has a refinement profile. Set `plotThresholdSensitivity` to false to skip the PNG.
 
 The default `U.checkPatchLimit = true` checks whether another component would have started before the calibration cutoff. A warning suggests comparing a larger component limit. See the [guide and reproducible U.S. example](docs/adaptive-threshold.md) for both languages, including how to interpret the activation times and the conditional bootstrap.
 
@@ -300,9 +362,9 @@ summary = plotReproductionNumber_SW(52, '05-11-2020', 30);
 
 The function uses the renewal equation to estimate $R_t$ from the model incidence curve, excluding reporting-day effects. It reads the saved rank files and repeats the calculation over the bootstrap refits. Early estimates are blank until the available incidence history covers the specified fraction of the generation-interval distribution (99% by default). The 95% interval reflects fitted-parameter uncertainty conditional on the selected model and generation interval. The magnitude and timing of a crossing of 1 can depend on the generation interval, especially near a turning point. [Reproduction-number calculation][rt]
 
-![Effective reproduction number across calibration and forecast periods for four ranked models, with bootstrap intervals and a reference line at one.](docs/images/reproductionnumber.png)
+![Archived SW-15 reproduction number across calibration and forecast periods for four ranked models, with bootstrap intervals and a reference line at one.](docs/images/reproductionnumber.png)
 
-*Effective reproduction number for the four ranked models.* The vertical dashed line marks the last calibration observation. To its right, each curve shows the model’s projected $R_t$. The solid red line is the bootstrap median and the dashed red lines give the 95% interval. The horizontal dotted line marks $R_t=1$.
+*Historical SW-15 illustration with a placeholder generation interval.* The vertical dashed line marks the last calibration observation. To its right, each curve shows the model’s projected $R_t$. The solid red line is the bootstrap median and the dashed red lines give the 95% interval. The horizontal dotted line marks $R_t=1$.
 
 <a id="outputs"></a>
 
@@ -320,13 +382,13 @@ In the single-origin score table, `WIS_at_lead` scores the target at lead *h*. `
 
 Run the median regression with `testPointForecastMedians` in the MATLAB code directory. Run the WIS regression with `testIssuedWIS` in the MATLAB code directory or `python -m pytest tests/test_issued_wis.py` in the Python directory.
 
-The toolbox writes to `output/`. SW-9 result tables and rolling logs now include the number of sub-epidemics allowed during fitting, the smoothing span and the requested calibration-window length. For the shipped example the tag is `npatchesfixed-6-smoothing-7-calibrationperiod-90-`. The `90` records the configured window even though only 75 observations were available. In the rest of the filename, `typedecline-3` denotes a search over both decline families because the writer records the sum of `[1 2]`. [Filename construction][output-tag]
+The toolbox writes to `output/`. SW-9 result tables and rolling logs now include the number of sub-epidemics allowed during fitting, the smoothing span and the requested calibration-window length. For the shipped example the tag is `npatchesfixed-12-smoothing-7-calibrationperiod-90-`. The `90` records the configured window even though only 75 observations were available. In the rest of the filename, `typedecline-3` denotes a search over both decline families because the writer records the sum of `[1 2]`. [Filename construction][output-tag]
 
 For example, after the quick start the first-ranked trajectory can be read as follows.
 
 ```matlab
-tag = spatialWaveOutputTag(6, 7, 90);
-suffix = 'onsetfixed-0-typedecline-3-flag1-1-method-0-dist-0-horizon-30-daily-coronavirus-cases-USA-area-52-05-11-2020.csv';
+tag = spatialWaveOutputTag(12, 7, 90);
+suffix = 'onsetfixed-0-typedecline-3-flag1-1-method-0-dist-2-horizon-30-daily-coronavirus-cases-USA-area-52-05-11-2020.csv';
 trajectory = readtable(fullfile('output', ['ranked(1)-' tag suffix]));
 disp(trajectory(76:78, {'year','month','day','data','median','LB','UB'}))
 ```
@@ -374,27 +436,33 @@ Rows 76–78 are the first three forecast days in this example. To check another
 
 **SW-14.** Rerun the fit before regenerating forecasts, identifiability reports or reproduction-number intervals from previously smoothed fits. Each bootstrap replicate now goes through the original smoothing before parameter refitting. Forecasts of reported counts still include observation noise. Bootstrap intervals are conditional on the selected onset threshold, decline family and any fitted weekday factors. For models capped at one component, the decline parameter `q` is marked `not applicable` and excluded from estimated-parameter counts and trade-offs.
 
-**Reference figures.** Except for the [SW-17 threshold example](docs/adaptive-threshold.md), the figures in `docs/images/` and the [Python figures](python/docs/images) were made again with revision SW-15 (2026-12-10). The four ranked models and their AICc are unchanged since SW-12. Bootstrap intervals and forecast scores differ from the figures of 2026-12-05, which predate the bootstrap of SW-14.
+**Historical figures.** The original files in `docs/images/` and `python/docs/images/` remain available for the SW-15 comparisons. The [six-component threshold illustration](docs/adaptive-threshold.md#worked-example) documents the earlier refinement example. The new gallery has its own [SW-23 directory](python/docs/images/sw23-python/).
 
 The Singapore SARS presets fit the 56 daily observations from February 25 through April 21, 2003. After fitting that origin, run `plotForecast_SW_subepidemicFramework(1,'04-21-2003',4,1)`. The next four observed counts are 2, 1, 1 and 1. A fit issued on May 5 uses all 70 observations and has no later observations available for scoring. Calibration and verification snapshots must agree with the calendar specified by the first row, frequency and last observation. Within a partially observed horizon, later target data and their scores stay missing. Doubling times use the first crossing of successive multiples of the starting cumulative count, with linear interpolation between observations. Run `testForecastRevisions` from the MATLAB code directory for the focused regression checks.
 
 
 - **CSV imports.** Revision SW-9 adds the sub-epidemic cap, smoothing span and calibration-window length to result-table filenames ([source revision, November 22, 2026][revision]). Earlier output tables keep their old names. A broad pattern such as `ranked(1)-*.csv` can now match multiple settings and older files for the same origin. Use the new tag plus the dataset, origin and horizon when selecting a table. The existing MAT-file naming scheme carried forward, and so did the fitting revision (`SW-2`, until revision SW-12). A compatible saved fit can be used to regenerate tables by rerunning the corresponding plot or forecast command. [Output tag][output-tag] · [Fit revision][fit-revision]
 - **Bounds of `r` for the logistic and Richards models.** Revision SW-11 gives these two models a rate interval for `r` (see [Model and settings](#model-and-settings)). With the earlier count-scaled interval, a calibration window that starts mid-epidemic had a lower bound far above any plausible rate (about 100 per day for a window that starts near 20,000 cases), and the fit returned a single component much smaller than the cases already observed. Fits with `flag1` 0, 1, 2 or 5 do not change. Revision SW-11 left the fitting revision at `SW-2` (it is `SW-12` now, see below); the rolling forecast fits a saved date again when the fit was saved before the setting `rBoundsByKernel` existed, unless that setting is switched off. Richards fits take longer than before, because the earlier ones stopped at the failed fit.
-- **Option presets.** The historical preset scripts are in `option_presets/`, and earlier helper scripts are in `legacy/`. If an older working copy still has presets in the code directory, running `cleanup_leftover_files()` there previews the files the utility would move. To apply the displayed moves, run `cleanup_leftover_files(true)`, followed by `rehash; clear functions`. The utility moves preset files to `option_presets/` and designated obsolete files and editor autosaves to `removed_files/`. This housekeeping step is optional. To use a historical preset, copy the relevant assignments into the active options file and keep its function signature. In particular, `optionsx.m` has an older output layout. [Cleanup utility][cleanup] · [Preset guide][presets]
+- **Option presets.** Use `runSpatialWaveExample` to select a preset and its horizon without replacing any source files. For an older installation with extra copies, `cleanup_leftover_files()` previews the proposed moves. See the [cleanup utility][cleanup] and [preset guide][presets].
 - **Quantile helper.** The function declaration in `computeQuantiles.m` now matches its filename. For scripts that already have observation-scale draws, `[Qcal,Qforecast,levels] = computeQuantiles(data1,curvesforecasts2,horizon)` returns separate calibration and forecast matrices plus their quantile levels. Rows of the draws matrix run in time order, with one column per simulated trajectory. [Quantile helper][quantiles]
 - **AICc (revision SW-12).** For likelihood fits, AICc includes the full likelihood of the calibration observations after the first and the complexity penalty. Cross-model comparisons require the same response, observation rows and initial-condition convention. Least squares uses the complete Gaussian log-likelihood (before: `n*log(SSE)`). The Poisson and negative-binomial values include the data term `sum(log(y!))` (before: twice the objective without it, a large negative number for large counts). The first point is not counted: the model starts at the first observation, so every fitted curve passes through it and it carries no information about the parameters. The sample size is `n - 1`, and the residual of that point, which is not zero when least squares is fitted to a moving average, is left out. A least-squares fit also counts the residual variance as one estimated parameter whatever `dist1` is (before: only for `dist1 = 0`). The fitted parameters of a candidate do not change. Its AICc does, and values from earlier revisions are not comparable with the new ones. Within one run the first two changes add the same constant to every candidate; the smaller sample size changes AICc differences slightly, so close rankings and Akaike weights can change, and a candidate needs one more observation to be fitted. The fitting revision is now `SW-12`: the rolling forecast fits again a date saved with `SW-2`. The reference figures in `docs/images/` were made again with this revision (2026-12-05): the four ranked models are the same, in the same order, with AICc 1217.06, 1219.08, 1220.62 and 1227.57 (before: 1343.27, 1345.32, 1346.88 and 1353.92). `getAICc.m`, `spatialWaveAICcAdjustment.m`, `get_nparams.m`.
 - **Generalized Richards model (revision SW-13).** `flag1 = 2` is now `dC/dt = r C^p (1 − (C/K)^a)`, with the exponent `a` on `C/K`, as in GrowthPredict. With `p = 1` it is the Richards model (`flag1 = 4`) and with `a = 1` the generalized logistic model (`flag1 = 1`). Before, it was `r C^p (1 − C/K)^a`, a different curve for `a ≠ 1`: estimates of `a`, `r` and `K` from the two forms are not comparable, and the earlier form is no longer available. Fits with any other `flag1` do not change, so the reference figures (`flag1 = 1`) are the same. The fitting revision is now `SW-13`: the rolling forecast fits again a date saved with an earlier revision. `modifiedLogisticGrowthPatch.m`.
 
 ### Example figures
 
-[Ranked fits](docs/images/rankings.png) · [Relative likelihood](docs/images/relativelikelihood.png) · [Fit and residuals](docs/images/model_fit.png) · [Parameters](docs/images/parameters.png) · [Sub-epidemic projections](docs/images/forecasts.png) · [Effective reproduction number](docs/images/reproductionnumber.png) · [Calibration performance](docs/images/performance_calibration.png) · [Ranked forecast performance](docs/images/performance_forecast.png) · [Ensemble performance](docs/images/performance_ensemble.png)
+The [SW-23 Python gallery](python/docs/images/sw23-python/) includes the [fit](python/docs/images/sw23-python/model_fit.png), [ranked forecasts](python/docs/images/sw23-python/ensembles.png), [actual ensemble forecasts](python/docs/images/sw23-python/ensemble_forecasts.png) and [threshold sensitivity](python/docs/images/sw23-python/threshold_sensitivity.png). The filename `ensembles.png` is retained for figure 11 for compatibility. Figure 500 shows the actual ensembles.
 
-After fitting, the following command exports figures from that run to a separate directory. The fifth argument sets the destination. Omitting it writes to `../docs/images/`.
+![Local onset threshold diagnostic from the matched SW-23 U.S. fit.](python/docs/images/sw23-python/threshold_sensitivity.png)
+
+*Local sensitivity.* The panels compare the ranking score, last onset and active component count for trials in one neighborhood of the selected threshold. They describe the search around one solution.
+
+`runSpatialWaveExample` already writes a gallery inside the run directory. To regenerate a MATLAB gallery from the existing active fit without repeating optimization, use the command below. It verifies the fit settings and generates a fresh forecast issue with the current scoring settings. Omit the folder to write to `../docs/images/sw23-matlab/`.
 
 ```matlab
-make_readme_figures(52, '05-11-2020', 30, 1, fullfile('output','figures'));
+[files,issue,scores] = make_readme_figures(52,'05-11-2020',30,1,fullfile('output','figures'));
 ```
+
+Use a fresh folder for each configuration. Generation-interval values are pathogen-specific. Only after setting [options_Rt_sw.m][rt-options], pass `true` as argument six to include the reproduction-number figure.
 
 ## One-subepidemic validation
 

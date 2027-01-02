@@ -69,7 +69,7 @@ forecastRngInfo=spatialWaveSeed('Forecast');
 % <================================ Dataset ======================================>
 % <============================================================================>
 
-if exist('outbreakx_pass','var')==1 & isempty(outbreakx_pass)==0
+if nargin >= 1 && ~isempty(outbreakx_pass)
 
     outbreakx=outbreakx_pass;
 
@@ -78,7 +78,7 @@ else
 
 end
 
-if exist('caddate1_pass','var')==1 & isempty(caddate1_pass)==0
+if nargin >= 2 && ~isempty(caddate1_pass)
 
     caddate1=caddate1_pass;
 else
@@ -182,7 +182,7 @@ getperformance=getperformance_INP; % flag or indicator variable (1/0) to calcula
 
 deletetempfiles=deletetempfiles_INP; %flag or indicator variable (1/0) to delete Forecast..mat files after use
 
-if exist('forecastingperiod_pass','var')==1 & isempty(forecastingperiod_pass)==0
+if nargin >= 3 && ~isempty(forecastingperiod_pass)
     forecastingperiod=forecastingperiod_pass; %forecast horizon (number of data points ahead)
 else
     forecastingperiod=forecastingperiod_INP; %forecast horizon (number of data points ahead)
@@ -194,7 +194,7 @@ printscreen1=1; % print plots with the results
 % <====================== weighting scheme for ensemble model ============================>
 % <==============================================================================>
 
-if exist('weight_type1_pass','var')==1 & isempty(weight_type1_pass)==0
+if nargin >= 4 && ~isempty(weight_type1_pass)
     weight_type1=weight_type1_pass;
 
 else

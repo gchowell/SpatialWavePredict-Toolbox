@@ -8,6 +8,10 @@ The **fit revision** (`spatialWaveFitRevision.m`, `spatialWaveFitRevision()` in 
 
 Refit earlier analyses in MATLAB and Python before generating reports or forecasts.
 
+- Updated examples retain the SW-23 fitting engine. The U.S. example now allows 12 components and uses rank-specific Pearson dispersion for count draws. The six-component comparison is available as `usa6`. The former Gaussian example used `npatches_fixed=6` and `dist1=0`.
+- MATLAB and Python pair the SARS, FMD, weekly and synthetic annual examples with observed forecast horizons. The example settings export the threshold figure. MATLAB checks for a parallel toolbox license.
+- The gallery exports ranked forecasts and the actual ensemble panel separately and makes reproduction-number output opt-in. Ranking components use the reporting scale for weekday-adjusted fits. Existing SW-15 images are retained.
+
 - Each driver fit now keeps its screen, final ranking, accepted ranks and threshold diagnostics in `output/runs/<fitRunId>/fit/`. Each forecast and diagnostic invocation gets a separate directory. Rolling manifests link each origin to the exact issue that was scored.
 - Fit, ranking, reproduction-number and forecast readers validate the completed run and its calibration history. Extra ranks from a prior fit are ignored. Revising only future outcomes permits rescoring.
 - Annual origins must match the observation anniversary. A February 29 series uses February 28 in common years. The synthetic yearly preset now uses July 20 consistently.

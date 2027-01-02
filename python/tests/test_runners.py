@@ -31,7 +31,8 @@ pytestmark = pytest.mark.slow
 
 AREA = 52
 ORIGIN = "05-11-2020"
-SMALL = dict(numstartpoints=2, B=10, npatches_fixed=3, topmodelsx=3, calibrationperiod1=45)
+# Retain Gaussian-noise coverage independent of the quick-start example.
+SMALL = dict(dist1=0, numstartpoints=2, B=10, npatches_fixed=3, topmodelsx=3, calibrationperiod1=45)
 # Keep the grid and bootstrap fixtures independent of adaptive model selection.
 GRID = dict(adaptiveMultiStart=False, adaptiveThreshold=False)
 SMALL_SETTINGS = dict(GRID, thresholdLowPoints=2)
@@ -493,7 +494,8 @@ def test_missing_fit_is_reported_by_every_reader(small, tmp_path):
 def test_make_readme_figures(small, tmp_path):
     folder = str(tmp_path / "images")
     files = sw.make_readme_figures(
-        AREA, ORIGIN, 30, 1, folder, options=small.options, fit_settings=small.settings, output_dir=small.out
+        AREA, ORIGIN, 30, 1, folder, options=small.options, fit_settings=small.settings, output_dir=small.out,
+        include_rt=True
     )
     names = sorted(os.path.basename(f) for f in files)
     assert names == sorted(
@@ -659,6 +661,10 @@ def test_weekday_adjustment_end_to_end(tmp_path):
         S.data1[:, 0], S.data1[0, 1] / curve[0], S.patchCap, 0, S.onset_thr, 1, S.typedecline1, *P[:5]
     )
     np.testing.assert_allclose(S.bestfit, totinc * curve, rtol=1e-8)
+    sw.plotRankings_SW_subepidemicFramework(options=options, output_dir=str(tmp_path / "out"), verbose=False)
+    panel = plt.figure(100).axes[0]
+    np.testing.assert_allclose(panel.lines[0].get_ydata(), S.bestfit, rtol=1e-8)
+    plt.close("all")
     top = sw.plotForecast_SW_subepidemicFramework(
         AREA, ORIGIN, 14, 1, options=options, fit_settings=settings, output_dir=str(tmp_path / "out"), plot=False,
         verbose=False,

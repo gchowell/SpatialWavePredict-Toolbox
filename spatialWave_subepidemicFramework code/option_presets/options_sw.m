@@ -3,6 +3,8 @@
 % <============================================================================>
 
 function [cumulative1, outbreakx, caddate1, cadregion, caddisease,datatype, DT, datevecfirst1, datevecend1, numstartpoints,topmodelsx, B,flag1,typedecline2]=options
+% Least squares with rank-specific Pearson dispersion for count draws.
+% Example forecast horizon: 30 observation intervals.
 
 % parameter values for the Spatial wave sub-epidemic framework.
 
@@ -80,7 +82,7 @@ method1=0; % Type of estimation method. See below:
 % MLE (Neg Binomial)=4, with VAR=mean+alpha*mean^2;
 % MLE (Neg Binomial)=5, with VAR=mean+alpha*mean^d;
 
-dist1=0; % Define dist1 which is the type of error structure. See below:
+dist1=2; % Define dist1 which is the type of error structure. See below:
 
 %dist1=0; % Normal distribution to model error structure (method1=0)
 %dist1=1; % Poisson error structure (method1=0 OR method1=1)

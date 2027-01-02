@@ -52,7 +52,7 @@ ranked, ensembles, baseline, scores, identified, quantiles = sw.plotForecast_SW_
     area, origin, horizon, weightType)
 ```
 
-The first pass screens 163 candidates in this example. SW-22 revisits selected candidates with new starts, refines local minima and verifies the winner before bootstrapping the four selected models 300 times each. The extra searches increase runtime. Results go to `./output` by default. The older figures below illustrate the workflow and can differ from a fresh adaptive run.
+The first pass screens 163 candidates in this example. SW-22 revisits selected candidates with new starts, refines local minima and verifies the winner before bootstrapping the four selected models 300 times each. The extra searches increase runtime. Results go to `./output` by default. The example allows up to 12 sub-epidemics. It fits a seven-day moving average by least squares and simulates counts using the Pearson dispersion estimate for each rank. Check [the two component limits](docs/images/sw23-python/README.md) before interpreting the wave.
 
 `scores` has one row per model and horizon, `[model, horizon, MAE, MSE, coverage of the 95% PI, WIS, WIS relative to the baseline]`; model 0 is the flat baseline, model k is ranked model k and model 100+k is Ensemble(k). To compare the models over the full 30 days:
 
@@ -71,7 +71,7 @@ assert abs(baseline[0] - 2956.69) < 0.005            # MAE over May 12 to June 1
 The other functions follow the main README:
 
 ```python
-summary = sw.plotReproductionNumber_SW(area, origin, horizon)             # Rt of the ranked models
+# Set pathogen-specific generation interval parameters before calling plotReproductionNumber_SW.
 R = sw.spatialWaveRollingForecast(['04-27-2020', '05-11-2020', '05-25-2020'], 30, 52, 1, 'quiet', True)
 sw.plot_SW_subepidemic(1, 0.3, 0.9, 1, 1000, 0.3, 4, 300, 1, 5, 150)      # one wave from given parameters
 sw.plot_SW_illustrate_profiles()
@@ -86,19 +86,30 @@ plt.figure(100).savefig('rankings.png', dpi=150)
 plt.show()                                   # in an interactive session
 ```
 
-<p align="center">
-  <img src="docs/images/rankings.png" alt="The four ranked models of the quick start fitted by the Python port: sub-epidemic components, their sum and the data" width="100%">
-</p>
+![SW-23 ranked U.S. models fitted by Python.](docs/images/sw23-python/rankings.png)
 
-*The four ranked models of the quick start, fitted and drawn by the Python port (`plotRankings_SW_subepidemicFramework`, figure 100). Ranks 2, 3 and 4 are ranks 1, 2 and 3 of the [MATLAB figure](../docs/images/rankings.png), with the same onset thresholds and AICc. Rank 1 is a model the MATLAB figure does not show; see [Agreement with the MATLAB toolbox](#agreement-with-the-matlab-toolbox).*
+*Ranked models.* The black line is the accepted total. Colored curves show active components. The same upper limit can lead to different numbers of active components at the end of calibration.
 
-<p align="center">
-  <img src="docs/images/ensembles.png" alt="Forecasts of the four ranked models of the Python fit, 30 days ahead, with 95% prediction intervals and the later observations" width="100%">
-</p>
+![SW-23 Python forecasts for ensembles of two, three and four ranks.](docs/images/sw23-python/ensemble_forecasts.png)
 
-*Forecasts of the four ranked models 30 days ahead (`plotForecast_SW_subepidemicFramework`, figure 11): median (red), 95% prediction interval (gray), calibration data (black circles) and later observations (red circles). Ranked model 1 has the lowest AICc and the worst forecast of the four: all six of its sub-epidemics are under way by May 11, and its forecast falls with them.*
+*Ensemble forecasts.* These are the weighted mixtures shown in figure 500. [Figure 11](docs/images/sw23-python/ensembles.png) shows the individual ranks. The [SW-23 gallery](docs/images/sw23-python/) includes the local threshold diagnostic and dated predictions. The historical [SW-15 comparison](#agreement-with-the-matlab-toolbox) uses different settings.
 
-The other reference figures of the port are in [`docs/images`](docs/images): [relative likelihood](docs/images/relativelikelihood.png), [fit and residuals](docs/images/model_fit.png), [parameters](docs/images/parameters.png), [sub-epidemic projections](docs/images/forecasts.png), [ensemble forecasts](docs/images/ensemble_forecasts.png), [reproduction number](docs/images/reproductionnumber.png), [calibration performance](docs/images/performance_calibration.png), [ranked forecast performance](docs/images/performance_forecast.png) and [ensemble performance](docs/images/performance_ensemble.png). After a fit, `sw.make_readme_figures(52, '05-11-2020', 30, 1, 'output/figures')` exports them, and `python -m spatialwavepredict.make_readme_figures` fits the quick start if needed and writes them to `docs/images`.
+From the `python` folder, `python -m spatialwavepredict.make_readme_figures` fits the example if needed and exports the panels to `docs/images/sw23-python`. Use `--parallel` for a process pool, `--refit` to rerun optimization, or `--images output/figures` for another destination. To export an existing custom fit, supply matching options and fit settings. Set `include_rt=True` only after supplying an appropriate `options_Rt`.
+
+### Bundled examples
+
+`sw.example_options(name)` pairs the fit, verification horizon and advanced settings. Use `usa`, `usa6`, `tutorial`, `sars`, `fmd`, `mpox`, `mpx` or `yearly`. The [example table](../README.md#bundled-examples) gives each horizon and noise model.
+
+```python
+name = "sars"
+opts, forecast, settings = sw.example_options(name)
+args = dict(options=opts, fit_settings=settings, output_dir="output/" + name)
+run = sw.Run_SW_subepidemicFramework(**args, plot=False)[0]
+files = sw.make_readme_figures(**args, options_forecast=forecast, folder="output/" + name + "/figures")
+print(run.archiveDir)
+```
+
+A supplied settings dictionary replaces the shipped overrides. Start from `sw.options_fit_settings_sw()` to keep the other example features enabled. For an unsmoothed daily sensitivity run, use `opts = sw.options().replace(smoothfactor1=1)` with `settings = dict(sw.options_fit_settings_sw(), weekdayAdjustment=True)` and a separate output folder.
 
 ### Your own data
 
@@ -145,11 +156,11 @@ Every MATLAB function of the code directory is available under its MATLAB name (
 
 `sw.options()` returns the quick-start settings of `options.m` as an object, and `sw.options_forecast()` and `sw.options_Rt_sw()` those of the other two files. The files of `option_presets/` are `sw.options_covid19`, `options_sw`, `options_tutorial`, `options_SARS`, `options_SARS2003Singapore`, `options_fmd`, `options_mpx`, `options_mpox`, `options_mpx2`, `options_yearly` and `options_forecast_sw`; as the presets README says, check their settings before use. `optionsx.m` (older layout, a data file that is no longer bundled) is not ported. The number of bootstrap realizations is the field `B`, as in `options.m`.
 
-`fit_settings` takes the settings of `options_fit_settings_sw.m` as a dict (bounds, log scales, optimizer options, start points, random seed, parallel use, weekday adjustment, interval adjustment, identifiability limits; `help(sw.spatialWaveFitSettings)` lists them). Unknown names are an error. Without `fit_settings` the port applies `sw.options_fit_settings_sw()`, which is the MATLAB file except for `useParallel`.
+`fit_settings` takes the settings of `options_fit_settings_sw.m` as a dict (bounds, log scales, optimizer options, start points, random seed, parallel use, weekday adjustment, interval adjustment, identifiability limits; `help(sw.spatialWaveFitSettings)` lists them). Unknown names are an error. Without `fit_settings` the port applies `sw.options_fit_settings_sw()`, which is equivalent to the MATLAB settings except for `useParallel`.
 
 ### Adaptive thresholds
 
-SW-22 enables `adaptiveMultiStart=True`, `enhancedStarts=60` and `adaptiveThreshold=True` by default. To export the refinement figure as well, use the following settings. Supply the same `output_dir` to plotting and forecasting functions.
+SW-22 enables `adaptiveMultiStart=True`, `enhancedStarts=60` and `adaptiveThreshold=True` by default. The shipped settings also export the refinement figure when a profile is available. Supply the same `output_dir` to plotting and forecasting functions.
 
 ```python
 import spatialwavepredict as sw
@@ -173,7 +184,7 @@ SW-21 validates calibration inputs, including the previous cumulative observatio
 
 **Growth bounds.** Flags 0–2 use a lower rate limit of 0.0001. Logistic and Gompertz use `rRateBounds`, by default `(0.001, 10)`, and Richards uses its lower endpoint. The [main README](../README.md#model-and-settings) describes the count-based upper limits and the initial-state constraint on capacity. Use `fit_settings={"legacyBounds": True}` for the SW-17 nominal bounds. Capacity checks still apply.
 
-**Parallel runs.** `fit_settings={'useParallel': True}` runs the local solves of each multi-start, and the bootstrap refits, on a pool of worker processes. The quick start gave the same ranking, parameters and bootstrap refits as the serial run. It is off by default (the MATLAB file switches it on) because on Windows and macOS a script that starts worker processes must protect its entry point:
+**Parallel runs.** `fit_settings={'useParallel': True}` runs the local solves of each multi-start, and the bootstrap refits, on a pool of worker processes. The Python pool is off by default (MATLAB checks toolbox availability) because on Windows and macOS a script that starts worker processes must protect its entry point:
 
 ```python
 import spatialwavepredict as sw
@@ -224,8 +235,8 @@ The MAT files are in MATLAB's version 5 format and hold the variables the plotti
 For example, the first three forecast days of ranked model 1 after the quick start:
 
 ```python
-tag = sw.spatialWaveOutputTag(6, 7, 90)
-suffix = ('onsetfixed-0-typedecline-3-flag1-1-method-0-dist-0-horizon-30-'
+tag = sw.spatialWaveOutputTag(sw.options())
+suffix = ('onsetfixed-0-typedecline-3-flag1-1-method-0-dist-2-horizon-30-'
           'daily-coronavirus-cases-USA-area-52-05-11-2020.csv')
 names, trajectory = sw.readtable('output/ranked(1)-' + tag + suffix)
 print(names)                  # year, month, day, data, median, LB, UB, predictive_median,
@@ -233,17 +244,17 @@ print(names)                  # year, month, day, data, median, LB, UB, predicti
 print(trajectory[75:78])      # rows 76-78 of the MATLAB table
 ```
 
-The drivers also return their results. `Run_SW_subepidemicFramework` returns a list with one entry per area (final ranking, parameter vectors, the search table with its diagnostics, bootstrap results, file names); `plotFit_SW_subepidemicFramework` the calibration scores; `plotRankings_SW_subepidemicFramework` the AICc and relative likelihoods; `plotForecast_SW_subepidemicFramework` the six outputs of the MATLAB function; `plotReproductionNumber_SW` the Rt summary; `spatialWaveRollingForecast` the struct `R` of MATLAB.
+The drivers also return their results. `Run_SW_subepidemicFramework` returns a list with one entry per area (final ranking, parameter vectors, the search table with its diagnostics, bootstrap results, file names); `plotFit_SW_subepidemicFramework` the calibration scores; `plotRankings_SW_subepidemicFramework` the AICc and relative likelihoods; `plotForecast_SW_subepidemicFramework` six outputs by default; `plotReproductionNumber_SW` the Rt summary; `spatialWaveRollingForecast` the struct `R` of MATLAB.
 
 ## Differences from MATLAB
 
 - **Random numbers.** Python uses NumPy MT19937 streams derived from the seed, stage, model rank and replicate. MATLAB uses Twister for the initial search and separate MRG32k3a substreams for the bootstrap, refit starts and forecast noise. Repeat a run in the same language and environment to reproduce its draws. Use `rngSeed=None` in Python or `U.rngSeed=[]` in MATLAB to manage the random state yourself.
-- **Optimizer.** MATLAB runs `fmincon` from each start point of a `MultiStart`; the port runs SciPy's SLSQP in the same unit coordinates, on the same scaled objective, with the same finite-difference step, from start points drawn the same way, and the same Nelder-Mead polish when the gradient at the solution is large. The surface of a wave model has several local minima, and the two programs can end in different ones. In the quick start the port found the four models of the MATLAB figure and one better minimum (see below).
+- **Optimizer.** MATLAB runs `fmincon` from each start point of a `MultiStart`; the port runs SciPy's SLSQP in the same unit coordinates, on the same scaled objective, with the same finite-difference step, from start points drawn the same way, and the same Nelder-Mead polish when the gradient at the solution is large. The surface of a wave model has several local minima, and the two programs can end in different ones. The historical comparison below illustrates such a difference.
 - **ODE solver.** MATLAB calculates each crossing time from the active component’s growth law, integrates all components to that time with `ode15s` and restarts at the crossing. The sub-epidemics are coupled only through the time of that crossing, so the port integrates them one at a time with LSODA (`scipy.integrate.odeint`) at the same tolerances (1e-8 relative, 1e-10 absolute) and locates each crossing to that tolerance. Trajectories agree with an event-driven solve of the coupled system to about 5e-7 relative (`tests/test_model.py`).
 - **Parallel use** is off by default, as explained above.
 - **Search results.** `fittingModifiedLogisticFunctionPatchABC` returns a seventh output, `search`, with what the MATLAB function leaves in its saved workspace (fit diagnostics of every candidate, relative likelihoods, bounds, the fitted series).
 - **`plot_SW_subepidemic`.** The MATLAB function has no case for the models 0 (generalized growth) and 5 (Gompertz) and prints a note when a value is missing. The port draws all six models and raises `SpatialWave:PlotInput` for a missing value.
-- **`make_readme_figures`.** It also saves the ensemble figure (500) as `ensemble_forecasts.png`. `ensembles.png` is figure 11 (the ranked forecasts), as in MATLAB.
+- **`make_readme_figures`.** Both versions save the ensemble figure (500) as `ensemble_forecasts.png`. `ensembles.png` is figure 11 (the ranked forecasts), as in MATLAB.
 - **Messages.** Texts name the MATLAB files (`options.m`, `options_fit_settings_sw.m`) where the setting lives in MATLAB; in Python the same setting is a field of the options object or a key of `fit_settings`. The screen prints one line per fitted candidate.
 - **Data files of the rolling forecast.** A snapshot that is missing for a date is written to `input_dir` (default `./input`), never into the repository's MATLAB `input` folder.
 
@@ -292,13 +303,13 @@ The MATLAB figure, the Python fit, its figures in [`docs/images`](docs/images) a
 
 - **One more model.** For the candidate with six sub-epidemics, power-law decline and C_thr = 73.0406, the Python search found a minimum with AICc 1202.16, lower than any model of the MATLAB figure: r = 0.549882, p = 0.924343, K = 328101.7, q = 0.210030 (sum of squared errors 4.1138e7 against the 7-day moving average). It is ranked model 1 of the Python fit. One of the 22 local runs of that candidate ended there, so a search can miss it; whether the MATLAB search reaches it has not been checked. The AICc was confirmed with the second simulator. This model fits the calibration period best and forecasts worst: over the 30 days its WIS is 3.1 times the baseline's, while ranked models 2 and 3 (MATLAB's 1 and 2) score 0.44 and 0.42, and with Akaike weights the ensembles follow ranked model 1.
 
-[`docs/validation/quickstart_vs_matlab.py`](docs/validation/quickstart_vs_matlab.py) checks the current search against the historical MATLAB figure using the original grid. It writes the new comparison to the specified output folder. The archived comparison is in [`quickstart_vs_matlab.txt`](docs/validation/quickstart_vs_matlab.txt).
+[`docs/validation/quickstart_vs_matlab.py`](docs/validation/quickstart_vs_matlab.py) checks the current search against the historical MATLAB figure using the original grid, six-component limit and Gaussian noise. It writes the new comparison to the specified output folder. The archived comparison is in [`quickstart_vs_matlab.txt`](docs/validation/quickstart_vs_matlab.txt).
 
-Bootstrap intervals, forecast scores and figures that depend on random numbers were not compared number by number; they differ from MATLAB's as two seeds do. The presets other than the quick start were run with small settings only (few start points and bootstrap refits), not with the settings of their files.
+Bootstrap intervals, forecast scores and figures that depend on random numbers were not compared number by number; they differ from MATLAB's as two seeds do. For the SW-23 update, the two matched U.S. examples ran with their full settings. The other six examples were checked with reduced search budgets and 12 bootstrap refits per model.
 
 ### Bounds of `r` by growth model (revision SW-11)
 
-[`docs/validation/r_bounds_by_kernel.py`](docs/validation/r_bounds_by_kernel.py) fits the logistic and Richards models with the earlier count-scaled bounds of `r` and with the current ones, on calibration windows of the bundled series (up to 6 sub-epidemics, 10 start points, seed 1). The results are in [`r_bounds_by_kernel.txt`](docs/validation/r_bounds_by_kernel.txt) and [`r_bounds_by_kernel.csv`](docs/validation/r_bounds_by_kernel.csv). Logistic model with least squares, 15 windows: the current bounds gave a lower AICc in 13 (by 23 to 342) and the same fit in the 2 windows that start with small counts; in 11 windows the earlier fit was a single sub-epidemic with a carrying capacity below 5% of the cases in the window. Fit MAE fell by 52% to 84% and the forecast MAE was lower in all 13. With the Poisson and negative binomial likelihoods (2 windows each) the AICc was lower in all 4; the forecast MAE was lower in 2 and higher in 2. Richards model, 3 windows: AICc lower in all 3, with a search that took 222 to 1,198 seconds against 90 to 176 before, because the earlier search stopped on the failed fit. The quick start uses the generalized logistic model, whose bounds did not change, so the comparison with MATLAB above still holds.
+[`docs/validation/r_bounds_by_kernel.py`](docs/validation/r_bounds_by_kernel.py) fits the logistic and Richards models with the earlier count-scaled bounds of `r` and with the current ones, on calibration windows of the bundled series (up to 6 sub-epidemics, 10 start points, seed 1). The results are in [`r_bounds_by_kernel.txt`](docs/validation/r_bounds_by_kernel.txt) and [`r_bounds_by_kernel.csv`](docs/validation/r_bounds_by_kernel.csv). Logistic model with least squares, 15 windows: the current bounds gave a lower AICc in 13 (by 23 to 342) and the same fit in the 2 windows that start with small counts; in 11 windows the earlier fit was a single sub-epidemic with a carrying capacity below 5% of the cases in the window. Fit MAE fell by 52% to 84% and the forecast MAE was lower in all 13. With the Poisson and negative binomial likelihoods (2 windows each) the AICc was lower in all 4; the forecast MAE was lower in 2 and higher in 2. Richards model, 3 windows: AICc lower in all 3, with a search that took 222 to 1,198 seconds against 90 to 176 before, because the earlier search stopped on the failed fit. The historical quick start used the generalized logistic model.
 
 ## Citation and license
 

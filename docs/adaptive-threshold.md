@@ -1,6 +1,6 @@
 # Adaptive onset thresholds in SpatialWavePredict
 
-Version 2.3.1+sw22 • Fit revision SW-22 • [MATLAB](../README.md) • [Python](../python/README.md)
+Version 2.3.1+sw23 • Fit revision SW-23 • [MATLAB](../README.md) • [Python](../python/README.md)
 
 SpatialWavePredict starts the next component when its predecessor reaches a cumulative count called the onset threshold. The original grid can leave large gaps between plausible thresholds. Refinement checks the fit between grid points and records how the onset times change.
 
@@ -8,11 +8,11 @@ SpatialWavePredict starts the next component when its predecessor reaches a cumu
 
 ## Configure the search
 
-Use a fresh output directory or archive your earlier results. The filenames do not distinguish adaptive and grid fits. A grid-only rerun at the same path removes the corresponding refinement CSVs and figure. Rolling forecasts check the fit revision and fitting settings before reusing a fit. Regenerate your fits under SW-22 for a paired comparison.
+Use a fresh output directory or archive your earlier results. The filenames do not distinguish adaptive and grid fits. A grid-only rerun at the same path removes the corresponding refinement CSVs and figure. Rolling forecasts check the fit revision and fitting settings before reusing a fit. Regenerate your fits under SW-23 for a paired comparison.
 
 ### MATLAB
 
-In [options_fit_settings_sw.m](../spatialWave_subepidemicFramework%20code/options_fit_settings_sw.m), change the existing assignments and save the file.
+In [options_fit_settings_sw.m](../spatialWave_subepidemicFramework%20code/options_fit_settings_sw.m), the example settings already enable the following options.
 
 ```matlab
 U.adaptiveMultiStart = true;
@@ -58,6 +58,8 @@ A stable check requires a valid repeat within 0.1 score units and half an observ
 To compare against the original grid, turn off **both** adaptive switches. For the same fit, `coarseRMSES` and `coarsePS` contain the original grid, the refinement CSVs describe the intermediate threshold trials and `RMSES` and `PS` contain the final search after verification. A better in-sample score alone cannot establish better forecast accuracy.
 
 ## Worked example
+
+The active U.S. example now allows 12 components. Run `runSpatialWaveExample('usa6')` for the matched six-component count-noise comparison. The example below documents a historical check.
 
 This short check starts from the [published Python fit](../python/docs/validation/quickstart_vs_matlab.txt) for U.S. daily cases through May 11, 2020. It uses 75 observations, seven-day smoothing, generalized logistic growth, power-law decline, Gaussian least squares and a six-component limit. Day 0 is the first observation. The cutoff is day 74.
 
@@ -112,7 +114,7 @@ The search retains the conditioning and parameter count used by the grid, includ
 | `refineMaxRounds` | 10 | Maximum rounds per minimum, with up to two trial thresholds per round. |
 | `refineAICcTol` | 0.01 | Maximum improvement for the stopping check, in units of the ranking score. |
 | `refineOnsetTol` | 0.1 | Maximum change in the last onset for each probe, in observation intervals. |
-| `plotThresholdSensitivity` | false | Export a PNG for the best local search when a profile exists. |
+| `plotThresholdSensitivity` | true for examples | Export a PNG for the best local search when a profile exists. |
 | `checkPatchLimit` | true | Check selected fits and successful profile points for delayed activation. Also applies to selected grid-only fits. |
 
 With these settings, refinement tries at most 60 additional thresholds per eligible limit and family. Each threshold can require several local optimizer runs. Turning off the component check also removes its stability requirement when stopping refinement.

@@ -3,6 +3,8 @@
 % <============================================================================>
 
 function [cumulative1, outbreakx, caddate1, cadregion, caddisease,datatype, DT, datevecfirst1, datevecend1, numstartpoints,topmodelsx, B,flag1,typedecline2]=options
+% Poisson likelihood on raw incident counts and Poisson draws.
+% Example forecast horizon: 14 observation intervals.
 
 % parameter values for the Spatial wave sub-epidemic framework.
 
@@ -78,7 +80,7 @@ datevecend1=[2003 05 05]; % 3-value date vector that specifies the date of the m
 
 smoothfactor1=1; % This variable indicates the span of the moving average smoothing of the case series (smoothfactor1=1 indicates no smoothing)
 
-calibrationperiod1=70; % This variable indicates the number of most recent data points that will be used to calibrate the model. 
+calibrationperiod1=56; % This variable indicates the number of most recent data points that will be used to calibrate the model. 
 % If this value exceeds the length of the time series data, it will use the maximum length of the data.
 
 % <=============================================================================>
@@ -89,7 +91,7 @@ calibrationperiod1=70; % This variable indicates the number of most recent data 
 
 % The following variables are specified in this section:
 
-method1=0; % This integer variable indicates that parameter estimation method employed to estimate the parameters from data. The following estimation methods are available:
+method1=1; % This integer variable indicates that parameter estimation method employed to estimate the parameters from data. The following estimation methods are available:
 
 % method1=0; Nonlinear least squares (LSQ),
 % method1=1; MLE Poisson=1,
@@ -98,7 +100,7 @@ method1=0; % This integer variable indicates that parameter estimation method em
 % method1=5; MLE (Neg Binomial)=5, with VAR=mean+alpha*mean^d.
 
 
-dist1=0; % This integer variable indicates the error structure assumptions. The following error structure assumptions are available:
+dist1=1; % This integer variable indicates the error structure assumptions. The following error structure assumptions are available:
 
 % dist1=0; Normal distribution to model error structure (method1=0)
 % dist1=1; Poisson error structure (method1=0 OR method1=1)

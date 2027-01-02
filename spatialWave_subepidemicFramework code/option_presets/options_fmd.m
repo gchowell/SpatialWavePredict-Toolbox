@@ -3,6 +3,8 @@
 % <============================================================================>
 
 function [cumulative1, outbreakx, caddate1, cadregion, caddisease,datatype, DT, datevecfirst1, datevecend1, numstartpoints,topmodelsx, M,flag1,typedecline2]=options
+% Negative binomial likelihood on raw counts with variance mu + alpha*mu^2.
+% Example forecast horizon: 14 observation intervals.
 
 % parameter values for the Spatial wave sub-epidemic framework.
 
@@ -67,13 +69,13 @@ datevecend1=[2001 06 20]; % date of the most recent data file in format [year_nu
 
 smoothfactor1=1; % The span of the moving average smoothing of the case series (smoothfactor1=1 indicates no smoothing)
 
-calibrationperiod1=30; % calibrates model using the most recent <calibrationperiod1> data points where <calibrationperiod> does not exceed the length of the time series data otherwise it will use the maximum length of the data
+calibrationperiod1=58; % calibrates model using the most recent <calibrationperiod1> data points where <calibrationperiod> does not exceed the length of the time series data otherwise it will use the maximum length of the data
 
 % <=============================================================================>
 % <=========================== Parameter estimation and bootstrapping=====================>
 % <=============================================================================>
 
-method1=0; % Type of estimation method. See below:
+method1=4; % Type of estimation method. See below:
 
 % Nonlinear least squares (LSQ)=0,
 % MLE Poisson=1,
@@ -81,7 +83,7 @@ method1=0; % Type of estimation method. See below:
 % MLE (Neg Binomial)=4, with VAR=mean+alpha*mean^2;
 % MLE (Neg Binomial)=5, with VAR=mean+alpha*mean^d;
 
-dist1=0; % Define dist1 which is the type of error structure. See below:
+dist1=4; % Define dist1 which is the type of error structure. See below:
 
 %dist1=0; % Normal distribution to model error structure (method1=0)
 %dist1=1; % Poisson error structure (method1=0 OR method1=1)

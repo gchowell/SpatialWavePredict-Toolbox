@@ -1,9 +1,8 @@
 function U = options_fit_settings_sw_example()
 %OPTIONS_FIT_SETTINGS_SW_EXAMPLE Template for optional fit settings.
-%   Copy this file to options_fit_settings_sw.m (and rename the function) to
-%   override defaults of spatialWaveFitSettings.m. Return only the fields you
-%   want to change; every other setting keeps its default. While no
-%   options_fit_settings_sw.m exists, the defaults are used.
+%   Edit the assignments in the shipped options_fit_settings_sw.m.
+%   Copy individual overrides from this reference. Replacing that file
+%   with an empty struct restores the lower-level defaults.
 
 U = struct();
 
@@ -60,6 +59,9 @@ U = struct();
 % Fit Poisson and negative-binomial likelihoods to the moving average of span
 % smoothfactor1, as the toolbox did before (default: the raw counts):
 % U.countLikelihoodOnRawData = false;
+%
+% For method1 = 0 and dist1 = 2 the examples use per-rank dispersion:
+% U.dispersionMethod = 'pearson';  % 'legacy' uses the older rolling estimate
 %
 % More exploration in each bootstrap refit:
 % U.bootstrapStarts = 3;

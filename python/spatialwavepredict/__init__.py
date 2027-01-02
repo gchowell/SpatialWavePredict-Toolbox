@@ -69,6 +69,7 @@ from .optionsets import (
     LM,
     RICH,
     ForecastOptions,
+    example_options,
     Options,
     RtOptions,
     options,

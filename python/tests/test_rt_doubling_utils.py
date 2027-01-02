@@ -134,7 +134,7 @@ def test_panel_grid():
 
 def test_output_tag_and_verification_date():
     assert sw.spatialWaveOutputTag(6, 7, 90) == "npatchesfixed-6-smoothing-7-calibrationperiod-90-"
-    assert sw.spatialWaveOutputTag(sw.options()) == "npatchesfixed-6-smoothing-7-calibrationperiod-90-"
+    assert sw.spatialWaveOutputTag(sw.options()) == "npatchesfixed-12-smoothing-7-calibrationperiod-90-"
     with pytest.raises(SpatialWaveError) as e:
         sw.spatialWaveOutputTag(6, None, 90)
     assert e.value.identifier == "SpatialWave:OutputTag"
